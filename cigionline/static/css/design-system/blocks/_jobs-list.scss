@@ -63,6 +63,7 @@
   &__cta {
     @include button-small;
     display: inline-flex;
+    grid-column: -2;
     align-items: center;
     gap: var(--space-8);
     align-self: center;
