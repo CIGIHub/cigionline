@@ -162,3 +162,24 @@ class AnnualReportSlidesAPITests(SimpleTestCase):
 
         self.assertEqual(fund_balances["year_current"]["donations"], "1,000")
         self.assertEqual(fund_balances["year_previous"]["donations"], "500")
+
+    def test_outputs_and_activities_include_french_title(self):
+        slide = AnnualReportSlidePage(
+            id=4,
+            slide_type="outputs_and_activities",
+            ar_slide_content=[
+                (
+                    "outputs_and_activities",
+                    {
+                        "title": "Popular Outputs",
+                        "title_fr": "Publications populaires",
+                        "outputs": [],
+                    },
+                ),
+            ],
+        )
+
+        section = slide.get_annual_report_slide_content()["outputs_and_activities"][0]
+
+        self.assertEqual(section["title"], "Popular Outputs")
+        self.assertEqual(section["title_fr"], "Publications populaires")

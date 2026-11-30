@@ -2115,6 +2115,7 @@ class ARFundBalancesBlock(blocks.StructBlock):
 
 class AROutputsBlock(blocks.StructBlock):
     title = blocks.CharBlock(required=False)
+    title_fr = blocks.CharBlock(required=False)
 
     outputs = blocks.StreamBlock([
         ('output', blocks.StructBlock([

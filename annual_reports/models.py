@@ -756,6 +756,7 @@ class AnnualReportSlidePage(RoutablePageMixin, SlidePageAbstract, Page):
                 title_for_section = block.value.get("title") or ""
                 theme = {
                     "title": title_for_section,
+                    "title_fr": block.value.get("title_fr") or "",
                     "slug": slugify(title_for_section),
                     "pages": [],
                 }
