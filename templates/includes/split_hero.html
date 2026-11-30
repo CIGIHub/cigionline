@@ -11,6 +11,7 @@
     heading_tag      — "h1" for a page hero, otherwise "h2"
     description      — rich text value / HTML
     image            — Wagtail Image (optional, the side column)
+    hide_media_divider — removes the desktop/mobile media divider when true
     image_src        — static-asset src fallback when no Image (optional;
                        image_alt with it) — e.g. the series hero's PP logo
 {% endcomment %}
@@ -31,11 +32,11 @@
     </div>
 
     {% if image %}
-      <div class="ds-split-hero__media">
+      <div class="ds-split-hero__media{% if hide_media_divider %} ds-split-hero__media--no-divider{% endif %}">
         {% image image width-600 class="ds-split-hero__img" %}
       </div>
     {% elif image_src %}
-      <div class="ds-split-hero__media">
+      <div class="ds-split-hero__media{% if hide_media_divider %} ds-split-hero__media--no-divider{% endif %}">
         <img class="ds-split-hero__img" src="{{ image_src }}" alt="{{ image_alt|default:'' }}">
       </div>
     {% endif %}

@@ -533,6 +533,7 @@ class SplitHeroBlock(SurfaceMixin, ThemeableBlock):
         required=False,
     )
     image = ImageChooserBlock(required=False, help_text='Optional image/logo shown beside the text.')
+    hide_media_divider = blocks.BooleanBlock(required=False, default=False, label='Hide media divider')
 
     def get_context(self, value, parent_context=None):
         context = super().get_context(value, parent_context=parent_context)

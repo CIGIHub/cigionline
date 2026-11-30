@@ -36,6 +36,7 @@ from .blocks import (
     NewsletterSubscriptionBlock,
     ParagraphBlock,
     ResourceCarouselBlock,
+    SplitHeroBlock,
     TextBorderBlock,
     TooltipBlock,
     TweetBlock,
@@ -78,6 +79,23 @@ class AccordionBlockTests(SimpleTestCase):
 
     def test_rich_text_supports_images(self):
         self.assertIn('image', AccordionBlock().child_blocks['text'].features)
+
+
+class SplitHeroBlockTests(SimpleTestCase):
+    def test_media_divider_can_be_hidden(self):
+        block = SplitHeroBlock()
+        self.assertFalse(block.child_blocks['hide_media_divider'].get_default())
+
+        html = render_to_string('includes/split_hero.html', {
+            'image_src': '/logo.svg',
+            'hide_media_divider': True,
+        })
+
+        self.assertIn('ds-split-hero__media--no-divider', html)
+        self.assertNotIn(
+            'ds-split-hero__media--no-divider',
+            render_to_string('includes/split_hero.html', {'image_src': '/logo.svg'}),
+        )
 
 
 class ExpertsCarouselBlockTests(TestCase):
