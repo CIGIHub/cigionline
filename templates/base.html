@@ -71,7 +71,7 @@
     {% endif %}
     <link rel="shortcut icon" type="image/png" href="{% static 'assets/favicon.ico' %}">
   </head>
-  <body class="{% block body_class %}{% endblock %}">
+  <body class="{% block body_class %}{% endblock %}{% if self.renders_legacy_fork %} legacy-theme-fork{% endif %}">
     <!-- Google Tag Manager (noscript) -->
     <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NKKJHZX"
     height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>

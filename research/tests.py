@@ -113,6 +113,7 @@ class OGBVProjectPageTests(WagtailPageTestCase):
         self.assertEqual(self.project.get_template(request), 'themes/ogbv/project_page.html')
         response = self.client.get(self.project.url)
         self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<body class=" legacy-theme-fork">')
         self.assertContains(response, 'ogbv-page ds-surface ds-surface--light')
         self.assertContains(response, 'Project subtitle')
         self.assertContains(response, 'Read our report')

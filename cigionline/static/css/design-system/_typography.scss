@@ -99,3 +99,5 @@
 // intros/items etc.) never got it back. :where() keeps specificity at zero,
 // so any component rule — chrome lists' own padding: 0 included — still wins.
 :where(ul, ol) { padding-left: var(--space-24); }
+
+.legacy-theme-fork :where(ul, ol) { padding-left: 0; }
