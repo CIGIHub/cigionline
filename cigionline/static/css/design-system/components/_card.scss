@@ -84,8 +84,8 @@
   // Ratio lock (BugHerd #283/#284): Wagtail's fill-* rendition never upscales,
   // so an undersized original rendered short and broke row alignment. The CSS
   // ratio matches each slot's rendition; object-fit covers the difference.
-  &__media--wide img   { width: 100%; height: auto; aspect-ratio: 740 / 416; object-fit: cover; }
-  &__media--square img { width: 100%; height: auto; aspect-ratio: 1;         object-fit: cover; }
+  &__media--wide   { --accent-media-ratio: 740 / 416; }
+  &__media--square { --accent-media-ratio: 1; }
   // (__thumb already locks 1:1 via its absolutely-filled container below.)
 
   &:hover &__media img,
