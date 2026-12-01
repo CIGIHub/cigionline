@@ -131,7 +131,7 @@
 
       <div class="ds-hero__aside">
         {# Byline names link to the bio page, like the reading rail (BugHerd #324). #}
-        {% if hero.authors %}<p class="ds-hero__byline">By {% include "includes/heroes/_byline_names.html" with people=hero.authors %}</p>
+        {% if hero.authors %}<p class="ds-hero__byline">{{ hero.byline_label|default:"By" }} {% include "includes/heroes/_byline_names.html" with people=hero.authors %}</p>
         {% elif hero.byline_editors %}<p class="ds-hero__byline">Edited by {% include "includes/heroes/_byline_names.html" with people=hero.byline_editors %}</p>{% endif %}
         {% if hero.date %}<p class="ds-hero__date">{{ hero.date|date:"F j, Y" }}</p>{% endif %}
         {# Registration hero (1705:20386): the access · type · format line under the date. #}

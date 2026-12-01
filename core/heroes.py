@@ -705,6 +705,7 @@ def event_hero_data(page, simple=False, invite=None, variant=None):
     if variant == 'registration':
         return _event_registration_hero_data(page)
     data = _base(page, 'content', simple)
+    data['byline_label'] = 'Speakers:'
     if getattr(page, 'event_type', ''):
         data['meta'].append(page.get_event_type_display() if hasattr(page, 'get_event_type_display') else page.event_type)
     # Venue name when set; else the full address (location_string joins the
@@ -760,6 +761,7 @@ def _event_registration_hero_data(page):
     geometry are the event single's own; only the presentation flags differ."""
     data = _base(page, 'content', simple=True)
     data.update({
+        'byline_label': 'Speakers:',
         'surface': 'dark',
         'breadcrumb': [],
         'banner': False,          # the frame has no image banner

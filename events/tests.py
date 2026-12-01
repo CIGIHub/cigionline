@@ -31,6 +31,34 @@ def test_owner():
 
 
 class EventCalendarTemplateTests(SimpleTestCase):
+    @patch("core.heroes._base")
+    def test_event_heroes_label_authors_as_speakers(self, base_mock):
+        from core.heroes import event_hero_data
+
+        base_mock.side_effect = lambda *args, **kwargs: {
+            "authors": [{"name": "Ada Lovelace", "url": ""}],
+            "date": None,
+            "share": [],
+        }
+        event = Mock(
+            event_type="",
+            location_name="",
+            registration_url="",
+            website_url="",
+        )
+        event.specific = event
+        event.location_string.return_value = ""
+        event.is_past.return_value = False
+        event.open_registration_types.return_value = []
+
+        for variant in (None, "registration"):
+            hero = event_hero_data(event, variant=variant)
+            html = render_to_string("includes/heroes/content_hero.html", {"hero": hero})
+
+            self.assertIn("Speakers:", html)
+            self.assertIn("Ada Lovelace", html)
+            self.assertNotIn(">By ", html)
+
     def test_event_hero_does_not_render_add_to_calendar(self):
         class EmptyTopics:
             def all(self):
