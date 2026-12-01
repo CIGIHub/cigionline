@@ -1358,9 +1358,10 @@ class ExpertsGridBlock(ConditionalFieldsMixin, SurfaceMixin, ThemeableBlock):
         template = 'streams/experts_grid_block.html'
 
 
-# Seniority tiers for a program's experts tab (BugHerd #133). Juode's ranking:
-# senior experts (directors) first, then distinguished > senior > fellows, then
-# managers/advisors, then everyone else. Matched against the free-text `position`,
+# Seniority tiers for a program's experts tab (BugHerd #133). Explicitly assigned
+# program directors come first, then position tiers: directors > distinguished >
+# senior > fellows > managers/advisors > everyone else. Position tiers are
+# matched against the free-text `position`,
 # first pattern wins, so a compound title ranks by its most senior part
 # ("Distinguished Fellow and Director of ..." ranks as a director).
 EXPERT_SENIORITY_PATTERNS = (
@@ -1427,6 +1428,7 @@ def resolve_experts(mode, manual_value, count, program=None, theme=None):
     author credit on live content linked to the program, or a direct program link
     on the person. ``theme`` scopes theme mode through the same derived-topic
     relationship as the experts listing's Theme facet and shuffles the matches.
+    Experts assigned as the program's directors are included and listed first.
     A–Z still breaks ties inside each program seniority tier.
     """
     if mode == 'manual':
@@ -1479,18 +1481,23 @@ def resolve_experts(mode, manual_value, count, program=None, theme=None):
         return list(qs[:count or 24])
 
     # Tied to the program: an author credit on live content linked to it, or a
-    # direct program link on the person.
+    # direct program or director link on the person.
     program_ids = program.program_scope_ids()
+    director_ids = set(program.expert_directors.values_list('id', flat=True))
     author_ids = ContentPageAuthor.objects.filter(
         content_page__projects__in=program_ids, content_page__live=True,
     ).values_list('author_id', flat=True)
-    people = list(qs.filter(Q(id__in=author_ids) | Q(projects__in=program_ids)).distinct())
+    people = list(qs.filter(
+        Q(id__in=director_ids) | Q(id__in=author_ids) | Q(projects__in=program_ids)
+    ).distinct())
     # CIGI's president belongs to the team pages, not a program's experts tab
     # (Juode, BugHerd #133).
     people = [p for p in people if not is_cigi_president(p)]
     # Sort AFTER the query, not in SQL: seniority reads the free-text position, and
     # the cap has to apply to the ranked list so it never drops a director.
-    people.sort(key=expert_seniority)  # stable, so the A–Z order survives per tier
+    # Stable sort keeps the original A–Z order inside each group and tier.
+    people.sort(key=lambda person: (
+        person.pk not in director_ids, expert_seniority(person)))
     return people[:count or 24]
 
 

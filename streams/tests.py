@@ -29,6 +29,7 @@ from .blocks import (
     ExternalVideoBlock,
     ExtractBlock,
     ExpertsCarouselBlock,
+    ExpertsGridBlock,
     FilesBlock,
     HighlightTitleBlock,
     InlineVideoBlock,
@@ -110,7 +111,8 @@ class ExpertsCarouselBlockTests(TestCase):
         cls.program = home.add_child(instance=ProjectPage(
             title='AI Program', slug='ai-program', publishing_date=timezone.now()))
         people = home.add_child(instance=PeoplePage(title='People', slug='people'))
-        expert_type = PersonType.objects.get(name='Expert')
+        expert_type, _ = PersonType.objects.get_or_create(
+            id=4, defaults={'name': 'Expert'})
 
         def expert(name):
             person = people.add_child(instance=PersonPage(
@@ -143,6 +145,18 @@ class ExpertsCarouselBlockTests(TestCase):
 
     def test_program_mode_only_returns_experts_associated_with_current_program(self):
         self.assertEqual(self.experts('program', self.program), [self.program_expert])
+
+    def test_program_directors_are_included_and_listed_first(self):
+        director = self.other_expert
+        self.program.expert_directors.set([director])
+
+        block = ExpertsGridBlock()
+        value = block.to_python({'mode': 'auto', 'count': 12})
+
+        self.assertEqual(
+            block.get_context(value, {'page': self.program})['experts'],
+            [director, self.program_expert],
+        )
 
     def test_scoped_modes_return_nothing_on_the_wrong_page_type(self):
         self.assertEqual(self.experts('theme', self.program), [])
