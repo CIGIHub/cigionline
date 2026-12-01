@@ -110,6 +110,7 @@ class ExpertsCarouselBlockTests(TestCase):
             program_theme=cls.theme))
         cls.program = home.add_child(instance=ProjectPage(
             title='AI Program', slug='ai-program', publishing_date=timezone.now()))
+        ThemeProgram.objects.create(theme=cls.theme, program=cls.program)
         people = home.add_child(instance=PeoplePage(title='People', slug='people'))
         expert_type, _ = PersonType.objects.get_or_create(
             id=4, defaults={'name': 'Expert'})
@@ -146,9 +147,10 @@ class ExpertsCarouselBlockTests(TestCase):
     def test_program_mode_only_returns_experts_associated_with_current_program(self):
         self.assertEqual(self.experts('program', self.program), [self.program_expert])
 
-    def test_program_directors_are_included_and_listed_first(self):
+    def test_theme_director_is_included_and_listed_first_on_program(self):
         director = self.other_expert
-        self.program.expert_directors.set([director])
+        self.theme.director = director
+        self.theme.save(update_fields=['director'])
 
         block = ExpertsGridBlock()
         value = block.to_python({'mode': 'auto', 'count': 12})

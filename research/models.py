@@ -17,6 +17,7 @@ from mediavalet.panels import MediaValetImageChooserPanel
 from modelcluster.fields import ParentalKey, ParentalManyToManyField
 from publications.models import T7PublicationPage
 from streams.blocks import AdditionalFileBlock, FacetedListingBlock, SurveyFindingsCountryBlock, Think7ChairBlock
+from wagtail.admin.forms import WagtailAdminPageForm
 from wagtail.admin.panels import (
     FieldPanel,
     InlinePanel,
@@ -98,13 +99,6 @@ class ProjectListPage(Page):
 
 
 class ProjectPageForm(ContentPageForm):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        from people.models import PersonPage
-        if 'expert_directors' in self.fields:
-            self.fields['expert_directors'].queryset = PersonPage.objects.filter(
-                person_types__name='Expert').distinct()
-
     def clean_merged_programs(self):
         programs = self.cleaned_data.get('merged_programs')
         self.instance.validate_merged_programs(programs)
@@ -206,13 +200,6 @@ class ProjectPage(
         verbose_name='Included legacy programs',
         help_text='Content tagged to these programs also appears in this program’s automatic listings.',
     )
-    expert_directors = ParentalManyToManyField(
-        'people.PersonPage',
-        blank=True,
-        related_name='+',
-        verbose_name='Expert directors',
-        help_text='Experts who direct this program. They appear first in its automatic expert listings.',
-    )
     related_files = StreamField(
         [
             ('file', DocumentChooserBlock()),
@@ -270,7 +257,6 @@ class ProjectPage(
                     label='Person',
                 ),
                 FieldPanel('additional_members'),
-                FieldPanel('expert_directors'),
             ],
             heading='People',
             classname='collapsible collapsed',
@@ -703,6 +689,15 @@ class ThemeListPage(Page):
         verbose_name = 'Theme List Page'
 
 
+class ThemePageForm(WagtailAdminPageForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from people.models import PersonPage
+        if 'director' in self.fields:
+            self.fields['director'].queryset = PersonPage.objects.filter(
+                person_types__name='Expert').distinct()
+
+
 class ThemePage(
     # Serves the faceted listing's AJAX results partial (filter swaps, lazy tab
     # loads) — without it a filter click on a theme listing got the whole page
@@ -725,6 +720,14 @@ class ThemePage(
         blank=True,
         choices=Accents.choices,
         help_text='Topic accent colour applied to this theme across the site.',
+    )
+    director = models.ForeignKey(
+        'people.PersonPage',
+        blank=True,
+        null=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+        help_text='The expert who directs this theme. They appear first in its programs\' automatic expert listings.',
     )
     # Module-composed landing page (theme_page.html: hero + body). Same DS module
     # set as the homepage — themes are the same species of composed landing page —
@@ -790,6 +793,7 @@ class ThemePage(
     content_panels = Page.content_panels + [
         FieldPanel('description'),
         FieldPanel('accent'),
+        FieldPanel('director'),
         # Hero background image (BugHerd #61): with an image the page renders
         # the shared alt hero (image + breadcrumb + title + description);
         # without one it falls back to the accent-surface content hero.
@@ -823,6 +827,7 @@ class ThemePage(
     parent_page_types = ['research.ThemeListPage']
     subpage_types = []
     templates = 'research/theme_page.html'
+    base_form_class = ThemePageForm
 
     def get_context(self, request, *args, **kwargs):
         context = super().get_context(request, *args, **kwargs)
