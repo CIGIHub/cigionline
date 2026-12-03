@@ -5,6 +5,7 @@ from unittest.mock import PropertyMock, patch
 
 from core.models import BasicPage
 from django.test import SimpleTestCase
+from django.urls import reverse
 from wagtail.test.utils import WagtailPageTestCase
 
 from .models import (
@@ -42,6 +43,24 @@ class AnnualReportPageTests(WagtailPageTestCase):
         self.assertAllowedSubpageTypes(
             AnnualReportPage,
             {AnnualReportSPAPage},
+        )
+
+
+class MapStorySnippetTests(WagtailPageTestCase):
+    def test_listing_shows_location_and_retains_edit_link(self):
+        self.login()
+        story = MapStory(title="Tokyo story", location="Tokyo, Japan")
+        MapStory.objects.bulk_create([story])
+
+        response = self.client.get(reverse("wagtailsnippets_annual_reports_mapstory:list"))
+
+        self.assertContains(response, "Location")
+        self.assertContains(response, "Tokyo story")
+        self.assertContains(response, "Tokyo, Japan")
+        self.assertContains(response, "Updated")
+        self.assertContains(
+            response,
+            reverse("wagtailsnippets_annual_reports_mapstory:edit", args=[story.pk]),
         )
 
 

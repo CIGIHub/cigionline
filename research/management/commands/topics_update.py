@@ -180,11 +180,17 @@ class Command(BaseCommand):
                 if already_has_latter:
                     pair_remove_only += 1
                     grand_total_remove_only += 1
-                    action = "remove former only"
+                    action = (
+                        f'{"would remove" if dry_run else "removed"} "{former_title}"; '
+                        f'already tagged with "{latter_title}"'
+                    )
                 else:
                     pair_add_and_remove += 1
                     grand_total_add_and_remove += 1
-                    action = "add latter and remove former"
+                    action = (
+                        f'{"would remove" if dry_run else "removed"} "{former_title}"; '
+                        f'{"would add" if dry_run else "added"} "{latter_title}"'
+                    )
 
                 if dry_run:
                     change_log_rows.append(
@@ -366,9 +372,10 @@ class Command(BaseCommand):
 
         if competition_pages_left_without_topics:
             for item in competition_pages_left_without_topics:
+                removal_action = "would remove" if dry_run else "removed"
                 self.stdout.write(
                     f'  - {item["title"]} ({item["url"]}) '
-                    f'[{item["page_type"]}] — removed "{item["current_topic"]}"'
+                    f'[{item["page_type"]}] — {removal_action} "{item["current_topic"]}"'
                 )
         else:
             self.stdout.write("  None.")

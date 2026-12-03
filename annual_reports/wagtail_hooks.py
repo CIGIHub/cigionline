@@ -1,9 +1,18 @@
 from wagtail import hooks
-from .models import AnnualReportListPage, AnnualReportPage
+from .models import AnnualReportListPage, AnnualReportPage, MapStory
 from utils.admin_utils import title_with_actions, live_icon
 from wagtail.admin.viewsets.pages import PageListingViewSet
 from wagtail.admin.viewsets.base import ViewSetGroup
-from wagtail.admin.ui.tables import Column
+from wagtail.admin.ui.tables import Column, UpdatedAtColumn
+from wagtail.snippets.models import register_snippet
+from wagtail.snippets.views.snippets import SnippetViewSet
+
+
+class MapStoryViewSet(SnippetViewSet):
+    list_display = ['__str__', 'location', UpdatedAtColumn()]
+
+
+register_snippet(MapStory, viewset=MapStoryViewSet)
 
 
 class AnnualReportListPageListingViewSet(PageListingViewSet):

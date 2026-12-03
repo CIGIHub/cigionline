@@ -32,7 +32,6 @@ from wagtail.images.blocks import ImageChooserBlock
 from wagtailmedia.models import Media
 from wagtailmedia.widgets import AdminMediaChooser
 from wagtail.contrib.routable_page.models import RoutablePageMixin, route
-from wagtail.snippets.models import register_snippet
 
 
 class AnnualReportListPage(BasicPageAbstract, Page, SearchablePageAbstract):
@@ -1158,7 +1157,6 @@ class AnnualReportSlideMapStory(Orderable):
     ]
 
 
-@register_snippet
 class MapStory(ClusterableModel):
     title = models.CharField(max_length=255)
     title_fr = models.CharField(max_length=255, blank=True, verbose_name='Title (French)')

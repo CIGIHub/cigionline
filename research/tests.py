@@ -8,7 +8,9 @@ from wagtail.test.utils import WagtailPageTestCase
 from wagtail.test.utils.form_data import nested_form_data
 from utils.helpers import CreatePage, CreateArticlePage
 from datetime import date
+import csv
 from io import StringIO
+import tempfile
 from unittest.mock import MagicMock, patch
 from django.core.management import call_command
 from django.test import SimpleTestCase
@@ -46,7 +48,9 @@ class TopicsUpdateCommandTests(SimpleTestCase):
             patch('research.management.commands.topics_update.Page.objects.filter') as page_filter,
         ):
             page_filter.return_value.first.return_value = None
-            call_command('topics_update', *options, stdout=StringIO())
+            output = StringIO()
+            call_command('topics_update', *options, stdout=output)
+            return output.getvalue()
 
     def test_retags_and_archives_even_if_no_pages_remain(self):
         for has_page in (True, False):
@@ -89,6 +93,35 @@ class TopicsUpdateCommandTests(SimpleTestCase):
         page.topics.add.assert_not_called()
         page.topics.remove.assert_called_once_with(source)
         self.assertEqual(source.archive, TopicPage.ArchiveStatus.ARCHIVED)
+
+    def test_replacement_log_names_topics_in_console_and_csv(self):
+        source = MagicMock(archive=TopicPage.ArchiveStatus.UNARCHIVED)
+        target = MagicMock(pk=10)
+        page = MagicMock(title='Page', full_url='https://example.com/page/')
+        page.specific_class = ArticlePage
+        for dry_run in (False, True):
+            for already_tagged in (False, True):
+                with self.subTest(dry_run=dry_run, already_tagged=already_tagged):
+                    page.topics.filter.return_value.exists.return_value = already_tagged
+                    removal = 'would remove' if dry_run else 'removed'
+                    addition = 'would add' if dry_run else 'added'
+                    action = (
+                        f'{removal} "Gender"; already tagged with "Human Rights"'
+                        if already_tagged else
+                        f'{removal} "Gender"; {addition} "Human Rights"'
+                    )
+                    with tempfile.TemporaryDirectory() as directory:
+                        csv_path = f'{directory}/changes.csv'
+                        options = ['--write-change-log-csv', '--change-log-csv-path', csv_path]
+                        if dry_run:
+                            options.append('--dry-run')
+                        output = self.run_update(source, target, [page], *options)
+                        prefix = '[dry-run] ' if dry_run else ''
+                        self.assertIn(f'{prefix}Page (https://example.com/page/): {action}', output)
+                        with open(csv_path, encoding='utf-8-sig', newline='') as csvfile:
+                            rows = list(csv.DictReader(csvfile))
+                        self.assertEqual(rows[0]['action'], action)
+                        self.assertEqual(rows[0]['dry_run'], str(dry_run))
 
 
 class ProjectListPageTests(WagtailPageTestCase):
