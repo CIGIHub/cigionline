@@ -4,8 +4,8 @@ from wagtail.models import Site
 
 # Cutover redirect map (docs/redesign/close-out.md #4). Safe to load ahead of
 # cutover: the redirects middleware only fires on 404s, so each entry stays
-# dormant until its legacy page is unpublished. Topic-consolidation redirects
-# are created by `consolidate_topics` itself and are not repeated here.
+# dormant until its legacy page is unpublished. Topic redirects require
+# separate review; the old `consolidate_topics` command is disabled.
 #
 # /about/venue-rentals/ is the DESIGNATED path for the author-built venue
 # landing page (replacing the legacy FacilityRentalsPage) — the content-entry

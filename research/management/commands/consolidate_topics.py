@@ -1,6 +1,6 @@
 from urllib.parse import urlparse
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils.text import slugify
 from wagtail.contrib.redirects.models import Redirect
 from wagtail.models import Page
@@ -9,9 +9,8 @@ from core.models import ContentPage
 from people.models import PersonPage
 from research.models import TopicPage
 
-# Topic consolidation to the 17-tag taxonomy.
-# Source of truth: docs/redesign/migration-strategy.md §4 (confirmed 2026-06-11).
-# Dry-run by default; idempotent (skips work already done).
+# Retained for reference only: these mappings do not match the production
+# topic-update instructions.
 
 RENAMES = [
     ('Artificial Intelligence', 'AI'),
@@ -40,24 +39,16 @@ PROGRAM_TOPIC_BACKFILL = (
 
 
 class Command(BaseCommand):
-    help = (
-        'Consolidate research topics to the 17-tag taxonomy: 4 renames, 9 merges, '
-        'redirects for every moved URL. Dry-run by default; pass --apply to execute.'
-    )
+    help = 'Disabled: these topic mappings do not match the production instructions.'
 
     def add_arguments(self, parser):
         parser.add_argument('--apply', action='store_true', help='Execute changes (default: dry-run, no writes).')
 
     def handle(self, *args, **options):
-        self.apply = options['apply']
-        self.stdout.write(f"== Topic consolidation ({'APPLY' if self.apply else 'DRY RUN'}) ==")
-        self.do_renames()
-        self.do_merges()
-        self.backfill_program_topic()
-        if self.apply:
-            self.stdout.write('Done. Run `manage.py update_index` to refresh search.')
-        else:
-            self.stdout.write('Dry run only — re-run with --apply to execute.')
+        raise CommandError(
+            'consolidate_topics is disabled: its mappings do not match the '
+            'production topic-update instructions. Do not use it to update topics.'
+        )
 
     def add_redirect(self, old_path, target_page):
         if not old_path:

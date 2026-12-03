@@ -190,9 +190,10 @@ both. This consolidation does not unpublish legacy pages or create redirects;
 those are separate retirement decisions because existing pills still link to
 the legacy pages.
 
-Production already contains the completed topic consolidation. Do not run
-`consolidate_topics` during cutover; it is intentionally absent from the command
-sequence below.
+Production topic data is authoritative. `consolidate_topics` is disabled because
+its mappings differ from the production instructions; do not use it for cutover
+or to update staging topics. Review any remaining production topic updates
+separately before cutover.
 
 ### Build and rehearsal plan
 
