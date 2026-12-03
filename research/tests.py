@@ -8,6 +8,10 @@ from wagtail.test.utils import WagtailPageTestCase
 from wagtail.test.utils.form_data import nested_form_data
 from utils.helpers import CreatePage, CreateArticlePage
 from datetime import date
+from io import StringIO
+from unittest.mock import MagicMock, patch
+from django.core.management import call_command
+from django.test import SimpleTestCase
 
 from .models import (
     ProjectListPage,
@@ -16,6 +20,75 @@ from .models import (
     TopicListPage,
     TopicPage,
 )
+
+
+class TopicsUpdateCommandTests(SimpleTestCase):
+    def run_update(self, source, target, pages, *options):
+        from .management.commands.topics_update import Command
+
+        def find_topic(title):
+            return {'Gender': source, 'Human Rights': target}.get(title)
+
+        def filter_topic(*, title):
+            query = MagicMock()
+            query.first.return_value = find_topic(title)
+            return query
+
+        page_query = MagicMock()
+        page_query.distinct.return_value.order_by.return_value = page_query
+        page_query.exists.return_value = bool(pages)
+        page_query.__iter__.return_value = iter(pages)
+        with (
+            patch.object(Command, 'TOPIC_REPLACEMENTS', {'Gender': 'Human Rights'}),
+            patch.object(Command, 'TOPICS_TO_UNTAG_ARCHIVE_UNPUBLISH', []),
+            patch('research.management.commands.topics_update.TopicPage.objects.filter', side_effect=filter_topic),
+            patch('research.management.commands.topics_update.ContentPage.objects.filter', return_value=page_query),
+            patch('research.management.commands.topics_update.Page.objects.filter') as page_filter,
+        ):
+            page_filter.return_value.first.return_value = None
+            call_command('topics_update', *options, stdout=StringIO())
+
+    def test_retags_and_archives_even_if_no_pages_remain(self):
+        for has_page in (True, False):
+            with self.subTest(has_page=has_page):
+                source = MagicMock(archive=TopicPage.ArchiveStatus.UNARCHIVED)
+                target = MagicMock(pk=10)
+                page = MagicMock(title='Page')
+                page.specific_class = ArticlePage
+                page.topics.filter.return_value.exists.return_value = False
+                self.run_update(source, target, [page] if has_page else [])
+                self.assertEqual(source.archive, TopicPage.ArchiveStatus.ARCHIVED)
+                source.save.assert_called_once()
+                if has_page:
+                    page.topics.add.assert_called_once_with(target)
+                    page.topics.remove.assert_called_once_with(source)
+                    page.save.assert_called_once()
+
+    def test_dry_run_and_missing_replacement_do_not_archive(self):
+        for dry_run, has_target in ((True, True), (False, False)):
+            with self.subTest(dry_run=dry_run, has_target=has_target):
+                source = MagicMock(archive=TopicPage.ArchiveStatus.UNARCHIVED)
+                target = MagicMock(pk=10) if has_target else None
+                page = MagicMock(title='Page')
+                page.specific_class = ArticlePage
+                page.topics.filter.return_value.exists.return_value = False
+                self.run_update(source, target, [page], *(['--dry-run'] if dry_run else []))
+                self.assertEqual(source.archive, TopicPage.ArchiveStatus.UNARCHIVED)
+                source.save.assert_not_called()
+                page.topics.add.assert_not_called()
+                page.topics.remove.assert_not_called()
+                page.save.assert_not_called()
+
+    def test_existing_replacement_is_not_added_twice(self):
+        source = MagicMock(archive=TopicPage.ArchiveStatus.UNARCHIVED)
+        target = MagicMock(pk=10)
+        page = MagicMock(title='Page')
+        page.specific_class = ArticlePage
+        page.topics.filter.return_value.exists.return_value = True
+        self.run_update(source, target, [page])
+        page.topics.add.assert_not_called()
+        page.topics.remove.assert_called_once_with(source)
+        self.assertEqual(source.archive, TopicPage.ArchiveStatus.ARCHIVED)
 
 
 class ProjectListPageTests(WagtailPageTestCase):

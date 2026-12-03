@@ -170,7 +170,6 @@ class Command(BaseCommand):
 
             if not pages.exists():
                 self.stdout.write("  No pages currently tagged with former topic.")
-                continue
 
             for page in pages:
                 already_has_latter = page.topics.filter(pk=latter_topic.pk).exists()
@@ -219,6 +218,15 @@ class Command(BaseCommand):
                 f"{pair_add_and_remove} add latter/remove former; "
                 f"{pair_remove_only} remove former only."
             )
+
+            if dry_run:
+                self.stdout.write(f'  [dry-run] Would archive topic "{former_title}"')
+            elif former_topic.archive == TopicPage.ArchiveStatus.UNARCHIVED:
+                former_topic.archive = TopicPage.ArchiveStatus.ARCHIVED
+                former_topic.save()
+                self.stdout.write(f'  Archived topic "{former_title}"')
+            else:
+                self.stdout.write(f'  Topic "{former_title}" was already archived')
 
         self.stdout.write("")
         self.stdout.write("Untagging, archiving, and unpublishing topics")
