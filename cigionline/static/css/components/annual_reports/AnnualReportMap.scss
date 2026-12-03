@@ -452,6 +452,13 @@
   height: 14px;
 }
 
+@media (min-width: 1440px) and (max-width: 1440px) {
+  // Keep the Waterloo stories clickable where they overlap the Toronto hub.
+  .map-story-node-waterloo {
+    z-index: 3;
+  }
+}
+
 .map-story-panel {
   position: absolute;
   top: 5.5rem;
