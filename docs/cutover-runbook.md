@@ -195,6 +195,51 @@ its mappings differ from the production instructions; do not use it for cutover
 or to update staging topics. Review any remaining production topic updates
 separately before cutover.
 
+### Temporary staging topic repair
+
+`sync_topic_tags` is a temporary staging repair, not part of final cutover. It
+exports content and curated people topic relationships, including empty lists.
+It does not change topic names, publication/archive state, redirects, page
+content, or draft revisions.
+
+1. Configure the Django connection for **production with read-only credentials**.
+   Run from the checkout containing `sync_topic_tags`; do not commit the output:
+
+   ```shell
+   python manage.py sync_topic_tags --export /secure/path/production-topics.json
+   ```
+
+2. Back up staging. Configure the connection for **staging**, then preview:
+
+   ```shell
+   python manage.py sync_topic_tags --import /secure/path/production-topics.json
+   ```
+
+   Review every change and warning. Page matching uses the concrete page model,
+   Drupal ID where available, otherwise the page path, and the site-root path.
+   Topic matching uses the Drupal taxonomy ID where available, otherwise the
+   topic path. Database IDs are recorded for diagnostics only. Missing or
+   ambiguous matches skip the entire page, rather than clearing its tags.
+   Topic records that are archived, unpublished, renamed, or missing require
+   separate review. Staging-only pages are untouched.
+
+3. If approved, apply while still connected to **staging**:
+
+   ```shell
+   python manage.py sync_topic_tags --import /secure/path/production-topics.json --apply --confirm-staging --backup /secure/path/staging-topics-before.json
+   ```
+
+   This replaces all topic tags on matched pages, including intentional staging
+   tag edits. It saves a pre-import snapshot and writes relationship changes in
+   a database transaction. Store the snapshot somewhere persistent: a Heroku
+   one-off dyno's filesystem disappears when that dyno exits. `--import -`
+   accepts JSON on standard input if using an approved temporary transfer.
+   The command updates the current relationships directly; existing Wagtail
+   draft revisions are not rewritten and may restore older tags if published.
+   Restore from the staging database backup if a complete rollback is required.
+   Refresh search and run `update_expert_topics` as appropriate after review.
+   Keep both JSON files out of Git and remove them when no longer needed.
+
 ### Build and rehearsal plan
 
 1. Freeze redesign content entry long enough to inventory Takt staging. Record
