@@ -26,6 +26,7 @@ from django.core.paginator import Paginator
 from django.db.models import F, Q
 from django.db.models.functions import Lower
 
+from core.queries import discoverable_pages
 from core.routers import pager_range
 
 logger = logging.getLogger(__name__)
@@ -199,7 +200,7 @@ def theme_resource_queryset(theme):
     """Live public resources associated with a theme through their topics."""
     from core.models import ContentPage
 
-    return (ContentPage.objects.live().public()
+    return (discoverable_pages(ContentPage.objects.live().public())
             .filter(topics__program_theme=theme)
             .exclude(articlepage__article_type__slug__in=NEWS_TYPE_SLUGS)
             .distinct())
@@ -238,6 +239,7 @@ def _resource_handler(P, PL, scope, enabled):
             projects__in=ProjectPage.expand_program_ids(current_ids))
     else:
         base = ContentPage.objects.live().public()
+    base = discoverable_pages(base)
     if not scope.get('no_program') and (program or not theme):
         # News types (CIGI News / In the News / Op-Eds) live only on their own
         # archives — exclude them from the program resource hub.
@@ -264,7 +266,8 @@ def _resource_handler(P, PL, scope, enabled):
     sel_years = [y for y in PL('year') if y.isdigit() and 1000 <= int(y) <= 9999]
 
     qs = base
-    qs = _apply_search(qs, ContentPage.objects.live().public(), q, Q(title__icontains=q))
+    qs = _apply_search(qs, ContentPage.objects.live().public().filter(
+        exclude_from_search=False), q, Q(title__icontains=q))
     if sel_topics:
         qs = qs.filter(topics__id__in=sel_topics)
     if sel_types:
@@ -309,7 +312,7 @@ def _publication_handler(P, PL, scope, enabled):
     """Publication listing, optionally scoped to included/excluded subtypes."""
     from publications.models import PublicationPage, PublicationTypePage
 
-    base = PublicationPage.objects.live().public()
+    base = discoverable_pages(PublicationPage.objects.live().public())
     mode = scope.get('publication_scope') or 'single'
     pub_type_ids = scope.get('publication_type_ids') or []
     if mode == 'include':
@@ -330,7 +333,8 @@ def _publication_handler(P, PL, scope, enabled):
     sel_years = [y for y in PL('year') if y.isdigit() and 1000 <= int(y) <= 9999]
 
     qs = base
-    qs = _apply_search(qs, PublicationPage.objects.live().public(), q, Q(title__icontains=q))
+    qs = _apply_search(qs, PublicationPage.objects.live().public().filter(
+        exclude_from_search=False), q, Q(title__icontains=q))
     if sel_topics:
         qs = qs.filter(topics__id__in=sel_topics)
     if sel_types:
@@ -376,7 +380,7 @@ def _publication_handler(P, PL, scope, enabled):
 
 def _people_queryset(person_type_id):
     from people.models import PersonPage
-    qs = PersonPage.objects.live().public().filter(archive=0)
+    qs = discoverable_pages(PersonPage.objects.live().public()).filter(archive=0)
     if not person_type_id:
         # No resolved person type → show nothing rather than every PersonPage on
         # the site (a person listing is always scoped to a type).
@@ -463,7 +467,8 @@ def _dph_fellow_facets(qs, enabled, sel_status, sel_themes, sel_terms):
         # Match the production cohort page: a fellow's themes come from their
         # public Working Papers, through each paper topic's program theme.
         theme_ids = {
-            theme_id for theme_id in PublicationPage.objects.live().public().filter(
+            theme_id for theme_id in discoverable_pages(
+                PublicationPage.objects.live().public()).filter(
                 publication_type__title='Working Paper', authors__author__in=qs,
             ).values_list('topics__program_theme_id', flat=True)
             if theme_id
@@ -515,7 +520,7 @@ def _person_handler(P, PL, scope, enabled):
         qs = qs.filter(dph_terms__id__in=sel_terms)
     if dph and sel_themes:
         from publications.models import PublicationPage
-        themed_fellow_ids = PublicationPage.objects.live().public().filter(
+        themed_fellow_ids = discoverable_pages(PublicationPage.objects.live().public()).filter(
             publication_type__title='Working Paper',
             topics__program_theme_id__in=sel_themes,
             authors__author__in=_people_queryset(person_type_id),
@@ -610,7 +615,8 @@ def _expert_handler(P, PL, scope, enabled):
                        if int(t) in legacy and t not in sel_themes]
         sel_topics = [t for t in sel_topics if int(t) not in legacy]
 
-    base = PersonPage.objects.live().public().filter(person_types=4, archive=0)
+    base = discoverable_pages(
+        PersonPage.objects.live().public()).filter(person_types=4, archive=0)
     experts = base.order_by(*_unaccent_name())
     experts = _apply_search(experts, PersonPage.objects.live().public(), q, Q(title__icontains=q))
     if sel_types:
@@ -681,7 +687,7 @@ def _news_handler(P, PL, scope, enabled):
       Opinion-Eds → op-eds. (Opinion / Essays / Interviews are NOT news types.)"""
     from articles.models import ArticlePage
     q = P('q')
-    base = (ArticlePage.objects.live().public()
+    base = (discoverable_pages(ArticlePage.objects.live().public())
             .filter(article_type__slug__in=NEWS_TYPE_SLUGS)
             .order_by(F('publishing_date').desc(nulls_last=True)))
 
@@ -698,7 +704,8 @@ def _news_handler(P, PL, scope, enabled):
     qs = base
     if effective:
         qs = qs.filter(article_type__slug__in=effective)
-    qs = _apply_search(qs, ArticlePage.objects.live().public(), q, Q(title__icontains=q))
+    qs = _apply_search(qs, ArticlePage.objects.live().public().filter(
+        exclude_from_search=False), q, Q(title__icontains=q))
     if sel_topics:
         qs = qs.filter(topics__id__in=sel_topics)
     if sel_experts:
@@ -763,7 +770,7 @@ def _opinion_handler(P, PL, scope, enabled):
     """
     from articles.models import ArticlePage
     q = P('q')
-    base = (ArticlePage.objects.live().public()
+    base = (discoverable_pages(ArticlePage.objects.live().public())
             .filter(article_type__slug__in=OPINION_TYPE_SLUGS)
             .order_by(F('publishing_date').desc(nulls_last=True)))
 
@@ -781,7 +788,8 @@ def _opinion_handler(P, PL, scope, enabled):
               .exclude(authors__author__person_types__id=PERSON_TYPE_IDS['expert']))
     if sel:
         qs = qs.filter(article_type__slug__in=sel)
-    qs = _apply_search(qs, ArticlePage.objects.live().public(), q, Q(title__icontains=q))
+    qs = _apply_search(qs, ArticlePage.objects.live().public().filter(
+        exclude_from_search=False), q, Q(title__icontains=q))
     if sel_topics:
         qs = qs.filter(topics__id__in=sel_topics)
     if sel_experts:
@@ -840,7 +848,8 @@ def _episode_handler(P, PL, scope, enabled):
     (SEASONS = Season N … + an "All" default)."""
     from multimedia.models import MultimediaPage
     q = P('q')
-    base = MultimediaPage.objects.live().public().order_by(F('publishing_date').desc(nulls_last=True))
+    base = discoverable_pages(MultimediaPage.objects.live().public()).order_by(
+        F('publishing_date').desc(nulls_last=True))
     series = scope.get('series')
     if series:
         # Scoped to a series → its episodes of whatever media type (Speaker
@@ -853,7 +862,8 @@ def _episode_handler(P, PL, scope, enabled):
     sel_season = P('season')
     sel_years = [y for y in PL('year') if y.isdigit() and 1000 <= int(y) <= 9999]
     qs = base
-    qs = _apply_search(qs, MultimediaPage.objects.live().public(), q, Q(title__icontains=q))
+    qs = _apply_search(qs, MultimediaPage.objects.live().public().filter(
+        exclude_from_search=False), q, Q(title__icontains=q))
     if sel_season.isdigit():
         qs = qs.filter(podcast_season=int(sel_season))
     if sel_years:
@@ -900,11 +910,13 @@ def _event_handler(P, PL, scope, enabled):
     day = P('day')
 
     now = timezone.now()
-    events = EventPage.objects.live().public().annotate(
+    available_events = discoverable_pages(EventPage.objects.live().public())
+    events = available_events.annotate(
         is_past=Case(When(publishing_date__gte=now, then=0), default=1),
         upcoming_order=Case(When(publishing_date__gte=now, then=F('publishing_date'))),
     ).order_by('is_past', F('upcoming_order').asc(nulls_last=True), '-publishing_date')
-    events = _apply_search(events, EventPage.objects.live().public(), q,
+    events = _apply_search(events, EventPage.objects.live().public().filter(
+        exclude_from_search=False), q,
                            Q(title__icontains=q) | Q(short_description__icontains=q))
     if sel_topics:
         events = events.filter(topics__id__in=sel_topics)
@@ -924,14 +936,14 @@ def _event_handler(P, PL, scope, enabled):
 
     facets = []
     if 'topic' in enabled:
-        topics = _topics_in(EventPage.objects.live().public())  # in-scope options only (BugHerd #480)
+        topics = _topics_in(available_events)  # in-scope options only (BugHerd #480)
         facets.append({
             'key': 'topic', 'label': 'Topic', 'open': True,
             'options': [{'value': t.id, 'label': t.title,
                          'checked': str(t.id) in sel_topics} for t in topics],
         })
     if 'location' in enabled:
-        locations = (EventPage.objects.live().public()
+        locations = (available_events
                      .exclude(location_name='').exclude(location_name__isnull=True)
                      .values_list('location_name', flat=True).distinct().order_by('location_name'))
         facets.append({
@@ -942,13 +954,14 @@ def _event_handler(P, PL, scope, enabled):
     if 'type' in enabled:
         facets.append({
             'key': 'type', 'label': 'Event Type',
-            'options': [{'value': v, 'label': lbl,
-                         'checked': v in sel_types} for v, lbl in EventPage.EventTypes.choices],
+            'options': [{'value': v, 'label': lbl, 'checked': v in sel_types}
+                        for v, lbl in EventPage.EventTypes.choices
+                        if v != EventPage.EventTypes.INTERNAL_EVENT],
         })
     if 'date' in enabled:
         # Calendar facet (1253:39873): Month/Year selects + JS month grid via
         # router-calendar.js; the block template renders it from `kind`.
-        years = [d.year for d in (EventPage.objects.live().public()
+        years = [d.year for d in (available_events
                  .exclude(publishing_date__isnull=True)
                  .dates('publishing_date', 'year', order='DESC'))]
         facets.append({
@@ -966,13 +979,15 @@ def _report_handler(P, PL, scope, enabled):
     from annual_reports.models import AnnualReportPage
     q = P('q')
     sel_years = [y for y in PL('year') if y.isdigit()]
-    qs = AnnualReportPage.objects.live().public().order_by('-year')
-    qs = _apply_search(qs, AnnualReportPage.objects.live().public(), q, Q(title__icontains=q))
+    base = discoverable_pages(AnnualReportPage.objects.live().public())
+    qs = base.order_by('-year')
+    qs = _apply_search(qs, AnnualReportPage.objects.live().public().filter(
+        exclude_from_search=False), q, Q(title__icontains=q))
     if sel_years:
         qs = qs.filter(year__in=sel_years)
     facets = []
     if 'year' in enabled:
-        years = (AnnualReportPage.objects.live().public()
+        years = (base
                  .values_list('year', flat=True).distinct().order_by('-year'))
         facets.append({
             'key': 'year', 'label': 'Year', 'open': True,

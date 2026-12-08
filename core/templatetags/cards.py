@@ -280,10 +280,11 @@ def more_events_carousel(context, page, heading='More Events', count=9):
     the design's related section for events; reuses the existing module, per
     Evan the frame's layout variant is not a standalone module). Most recent
     live events, excluding the page itself."""
+    from core.queries import discoverable_pages
     from events.models import EventPage
 
     events = list(
-        EventPage.objects.live().public()
+        discoverable_pages(EventPage.objects.live().public())
         .filter(publishing_date__isnull=False)
         .exclude(id=page.id)
         .order_by('-publishing_date')[:count]
@@ -306,6 +307,7 @@ def continue_listening(context, page, heading=None, count=9, surface='light'):
     The default heading follows the episode's medium: a video single reads
     "Continue Watching", an audio single "Continue Listening" (Tim, BugHerd
     #511 — a video keynote carried the podcast heading)."""
+    from core.queries import discoverable_pages
     from multimedia.models import MultimediaPage
 
     if heading is None:
@@ -316,7 +318,7 @@ def continue_listening(context, page, heading=None, count=9, surface='light'):
         return {'request': context.get('request'), 'heading': None,
                 'surface': surface, 'feature': None, 'compact_cards': [], 'loop': True}
     pages = list(
-        MultimediaPage.objects.live().public()
+        discoverable_pages(MultimediaPage.objects.live().public())
         .filter(multimedia_series=series, publishing_date__isnull=False)
         .exclude(id=page.id)
         .order_by('-publishing_date')[:count]

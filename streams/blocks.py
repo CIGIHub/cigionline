@@ -883,7 +883,8 @@ class ProgramSpotlightBlock(blocks.StructBlock, ThemeableBlock):
         if content_pages:
             cards = [p.specific for p in content_pages if p and p.live][:2]
         else:
-            cards = (program.scoped_content_pages().live().public()
+            from core.queries import discoverable_pages
+            cards = (discoverable_pages(program.scoped_content_pages().live().public())
                      .order_by('-publishing_date').specific()[:2])
         return {
             'theme': theme,
@@ -921,7 +922,8 @@ class ProgramSpotlightBlock(blocks.StructBlock, ThemeableBlock):
             for theme in themes:
                 for row in theme.theme_programs.select_related('program').all():
                     program = row.program
-                    if not program.live or program.archive == 1:
+                    if (not program.live or program.archive == 1
+                            or program.exclude_from_search):
                         continue
                     programs.append(self._spotlight_entry(program, theme, row.display_title))
 
@@ -990,7 +992,9 @@ def scope_content_qs(qs, page):
     Applies to AUTO population only — manual hand-picked lists stay as authored.
     ``qs`` must be a ``ContentPage`` queryset (or an MTI child, e.g. EventPage /
     ArticlePage — the ``projects`` M2M is inherited)."""
+    from core.queries import discoverable_pages
     from research.models import ProjectPage, ThemePage
+    qs = discoverable_pages(qs)
     # Program pages are ContentPages too (they carry a publishing_date), so a
     # site-wide "latest" rail surfaced them as "Topic" cards beside real
     # resources (Jennifer/Tia, BugHerd #436/#437 — the DPH rails). Taxonomy is
@@ -1052,7 +1056,7 @@ def program_module_context(value, page):
         programs = [
             tp.program.specific for tp in
             specific.theme_programs.select_related('program')
-            if tp.program.live
+            if tp.program.live and not tp.program.exclude_from_search
         ][:value.get('count') or 3]  # respect the authored count (BugHerd #99)
         return {
             'program': None,
@@ -1086,10 +1090,12 @@ def program_module_context(value, page):
             theme = membership.theme
     accent = theme.accent_colour if theme else 'red'
 
-    auto_qs = (
-        program.scoped_content_pages().live().public()
-        .order_by('-publishing_date').specific()
-    ) if program else []
+    if program:
+        from core.queries import discoverable_pages
+        auto_qs = (discoverable_pages(program.scoped_content_pages().live().public())
+                   .order_by('-publishing_date').specific())
+    else:
+        auto_qs = []
     pages = populated_pages(
         value.get('mode'), auto_qs, value.get('items'), value.get('count') or 3,
     )
@@ -1435,13 +1441,16 @@ def resolve_experts(mode, manual_value, count, program=None, theme=None):
         return [p.specific for p in (manual_value or []) if p and getattr(p, 'live', False)]
     from django.db.models import Prefetch, Q
     from people.models import PersonPage
-    from core.models import ContentPageAuthor
+    from core.models import ContentPage, ContentPageAuthor
+    from core.queries import discoverable_pages
+    visible_content_ids = discoverable_pages(
+        ContentPage.objects.live()).values_list('id', flat=True)
     # Prefetch the data expert_data() reads per person, so expert lists don't N+1:
     # derived_topics (expertise pills), projects (programs pills), and the latest
     # authored live page (as `_live_authored`, pre-filtered + ordered so
     # expert_data takes [0] instead of a per-person query).
     qs = (
-        PersonPage.objects.live().public()
+        discoverable_pages(PersonPage.objects.live().public())
         .filter(person_types=4, archive=0)  # person_types=4 = Expert
         .order_by('last_name', 'first_name')
         .prefetch_related(
@@ -1449,7 +1458,7 @@ def resolve_experts(mode, manual_value, count, program=None, theme=None):
             'projects',
             Prefetch(
                 'content_pages_as_author',
-                queryset=ContentPageAuthor.objects.filter(content_page__live=True)
+                queryset=ContentPageAuthor.objects.filter(content_page_id__in=visible_content_ids)
                 .select_related('content_page')
                 .order_by('-content_page__publishing_date'),
                 to_attr='_live_authored',
@@ -1486,7 +1495,7 @@ def resolve_experts(mode, manual_value, count, program=None, theme=None):
     membership = program.theme_memberships.select_related('theme__director').first()
     director_id = membership.theme.director_id if membership else None
     author_ids = ContentPageAuthor.objects.filter(
-        content_page__projects__in=program_ids, content_page__live=True,
+        content_page__projects__in=program_ids, content_page_id__in=visible_content_ids,
     ).values_list('author_id', flat=True)
     people = list(qs.filter(
         Q(id=director_id) | Q(id__in=author_ids) | Q(projects__in=program_ids)
@@ -1986,12 +1995,14 @@ class EventsCarouselBlock(ConditionalFieldsMixin, SurfaceMixin, ThemeableBlock):
 
     def get_context(self, value, parent_context=None):
         from django.utils import timezone
+        from core.queries import discoverable_pages
         from events.models import EventPage
         context = super().get_context(value, parent_context)
         # Auto events scope to the program/theme page this module sits on
         # (QA regroup decision 23:32).
         base = scope_content_qs(
-            EventPage.objects.live().public().filter(publishing_date__isnull=False),
+            discoverable_pages(EventPage.objects.live().public())
+            .filter(publishing_date__isnull=False),
             (parent_context or {}).get('page'))
         # Event-date order, soonest upcoming first (BugHerd #10, Juode) — a
         # publish-date order buries next week's event under one published for
@@ -2130,10 +2141,11 @@ class NewsGridBlock(ConditionalFieldsMixin, SurfaceMixin, ThemeableBlock):
 
     def get_context(self, value, parent_context=None):
         from articles.models import ArticlePage
+        from core.queries import discoverable_pages
         context = super().get_context(value, parent_context)
         if value.get('dph_only'):
             # BugHerd #439 — see the field comment above.
-            auto_qs = (ArticlePage.objects.live().public()
+            auto_qs = (discoverable_pages(ArticlePage.objects.live().public())
                        .filter(is_dph_news=True)
                        .order_by('-publishing_date').specific())
             context['cards'] = populated_pages(
@@ -2261,12 +2273,13 @@ class JobsListBlock(ConditionalFieldsMixin, SurfaceMixin, ThemeableBlock):
 
     def get_context(self, value, parent_context=None):
         from careers.models import JobPostingPage
+        from core.queries import discoverable_pages
         context = super().get_context(value, parent_context)
         if value.get('mode') == 'manual':
             jobs = [p.specific for p in (value.get('items') or []) if p and getattr(p, 'live', False)]
         else:
             jobs = list(
-                JobPostingPage.objects.live().public()
+                discoverable_pages(JobPostingPage.objects.live().public())
                 .order_by(models.F('closing_date').asc(nulls_last=True))[:value.get('count') or 10]
             )
         context['jobs'] = jobs
@@ -3863,8 +3876,10 @@ class PublicationsListBlock(blocks.StructBlock, ThemeableBlock):
     ]
 
     def get_publications_by_type(self, publication_type):
+        from core.queries import discoverable_pages
         from publications.models import PublicationPage
-        return PublicationPage.objects.live().public().filter(publication_type__title=publication_type).order_by('-publishing_date')
+        return discoverable_pages(PublicationPage.objects.live().public()).filter(
+            publication_type__title=publication_type).order_by('-publishing_date')
 
     def get_publications_by_type_sorted(self, publication_type, by='date'):
         qs = self.get_publications_by_type(publication_type)
@@ -3958,10 +3973,11 @@ class GESEventsBlock(blocks.StructBlock):
     project = blocks.PageChooserBlock(page_type='research.ProjectPage', required=True)
 
     def get_context(self, value, parent_context=None):
+        from core.queries import discoverable_pages
         from events.models import EventPage
         context = super().get_context(value, parent_context)
         program = value.get('project')
-        events = (EventPage.objects.live().filter(
+        events = (discoverable_pages(EventPage.objects.live()).filter(
             projects__in=program.specific.program_scope_ids()
         ).distinct().order_by('publishing_date') if program else EventPage.objects.none())
         context['events'] = events

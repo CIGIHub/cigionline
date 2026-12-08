@@ -2,6 +2,7 @@ from django.utils import timezone
 from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 
+from core.queries import discoverable_pages
 from .models import EventPage
 
 
@@ -19,11 +20,11 @@ def events_api(request):
         year = now.year
 
     events = []
-    queryset = EventPage.objects.live().public().filter(
+    queryset = discoverable_pages(EventPage.objects.live().public()).filter(
         add_to_calendar=True,
         publishing_date__year=year,
         publishing_date__month=month,
-    ).exclude(path__startswith='00010002').exclude(exclude_from_search=True)
+    ).exclude(path__startswith='00010002')
     for event_page in queryset:
         events.append({
             "title": event_page.title,

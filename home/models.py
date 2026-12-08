@@ -144,15 +144,19 @@ class HomePage(Page):
         return [experts[x] for x in featured_expert_ids]
 
     def get_featured_experts_list(self):
+        from core.queries import discoverable_pages
+
         featured_experts = self.get_featured_experts()
         exclude_ids = [expert.id for expert in featured_experts]
 
-        additional_experts_id_list = list(PersonPage.objects.live().public().filter(
+        available_experts = discoverable_pages(PersonPage.objects.live().public())
+        additional_experts_id_list = list(available_experts.filter(
             person_types__name='Expert',
             archive=0
         ).exclude(id__in=exclude_ids).distinct().values_list('id', flat=True))
         random_additional_experts_id_list = random.sample(additional_experts_id_list, min(len(additional_experts_id_list), 3))
-        featured_experts = list(featured_experts) + list(PersonPage.objects.live().public().filter(id__in=random_additional_experts_id_list))[:3 - len(featured_experts)]
+        featured_experts = list(featured_experts) + list(available_experts.filter(
+            id__in=random_additional_experts_id_list))[:3 - len(featured_experts)]
 
         return featured_experts
 
@@ -229,16 +233,19 @@ class HomePage(Page):
             featured_events = EventListPage.objects.first().get_featured_events()[:3]
             if not featured_events:
                 now = timezone.now()
-                future_events = EventPage.objects.prefetch_related(
+                from core.queries import discoverable_pages
+                available_events = discoverable_pages(EventPage.objects.prefetch_related(
                     'multimedia_page',
                     'topics',
-                ).live().public().filter(exclude_from_search=False, publishing_date__gt=now).order_by('publishing_date')[:3]
+                ).live().public())
+                future_events = available_events.filter(
+                    publishing_date__gt=now).order_by('publishing_date')[:3]
                 if len(future_events) < 3:
                     Q = models.Q
-                    past_events = EventPage.objects.prefetch_related(
-                        'multimedia_page',
-                        'topics',
-                    ).live().public().filter(exclude_from_search=False).filter(Q(event_end__isnull=True, publishing_date__lt=now) | Q(event_end__lt=now)).order_by('-publishing_date')[:3]
+                    past_events = available_events.filter(
+                        Q(event_end__isnull=True, publishing_date__lt=now)
+                        | Q(event_end__lt=now)
+                    ).order_by('-publishing_date')[:3]
                     featured_events = (list(future_events) + list(past_events))[:3]
                 else:
                     featured_events = future_events

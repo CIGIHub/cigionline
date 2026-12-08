@@ -1051,6 +1051,7 @@ class ContentPage(Page, SearchablePageAbstract):
         exclude_ids += [item.id for item in recommended_content]
 
         additional_content = list(ContentPage.objects.specific().live().public().filter(
+            exclude_from_search=False,
             topics__in=self.topics.values_list('id', flat=True),
             publishing_date__isnull=False,
             eventpage__isnull=True
@@ -1079,6 +1080,7 @@ class ContentPage(Page, SearchablePageAbstract):
         exclude_ids += [item.id for item in recommended_pages]
 
         additional_content = list(ContentPage.objects.specific().live().public().filter(
+            exclude_from_search=False,
             topics__in=self.topics.values_list('id', flat=True),
             publishing_date__isnull=False,
             eventpage__isnull=True

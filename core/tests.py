@@ -2,6 +2,7 @@ import shutil
 import tempfile
 import uuid
 from datetime import date
+from inspect import signature
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -13,6 +14,7 @@ from django.test import RequestFactory, SimpleTestCase, TestCase, override_setti
 from django.template.loader import get_template, render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from events.models import EventListPage, EventPage
 from home.models import HomePage, Think7HomePage
 from people.models import DPHTerm, PeoplePage, PersonListPage, PersonPage, PersonType
 from publications.models import PublicationPage, PublicationTypePage
@@ -22,7 +24,18 @@ from research.models import (
     ThemeProgram,
     TopicPage,
 )
-from streams.blocks import AnniversaryVideoTextBlock, FacetedListingBlock, VideoTextBlock
+from search.search import (
+    CIGIOnlineElevatedSearchQueryCompiler,
+    CIGIOnlineSearchQueryCompiler,
+    internal_events_filter,
+)
+from streams.blocks import (
+    AnniversaryVideoTextBlock,
+    EventsCarouselBlock,
+    FacetedListingBlock,
+    ResourceBentoBlock,
+    VideoTextBlock,
+)
 from wagtail.admin.panels import MultiFieldPanel
 from wagtail.blocks import StructValue
 from wagtail.images import get_image_model
@@ -398,6 +411,93 @@ class CardPlaceholderTests(SimpleTestCase):
         page.get_url = lambda request=None: '/opinion/'
 
         self.assertFalse(card_data(page, variant='media-compact', pills=[])['show_media'])
+
+
+class AutomaticDiscoveryTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        home = HomePage.objects.get()
+        events = home.add_child(instance=EventListPage(
+            title='Discovery Events', slug='discovery-events'))
+        now = timezone.now()
+        cls.public_event = events.add_child(instance=EventPage(
+            title='Discoverable Public Event', slug='discoverable-public-event',
+            publishing_date=now))
+        cls.private_event = events.add_child(instance=EventPage(
+            title='Discoverable Private Event', slug='discoverable-private-event',
+            publishing_date=now, event_access=EventPage.EventAccessOptions.PRIVATE))
+        cls.internal_event = events.add_child(instance=EventPage(
+            title='Hidden Internal Event', slug='hidden-internal-event',
+            publishing_date=now, event_type=EventPage.EventTypes.INTERNAL_EVENT))
+        cls.excluded_event = events.add_child(instance=EventPage(
+            title='Excluded Event', slug='excluded-event', publishing_date=now,
+            exclude_from_search=True))
+
+        articles = home.add_child(instance=ArticleListPage(
+            title='Discovery Articles', slug='discovery-articles'))
+        article_type = articles.add_child(instance=ArticleTypePage(
+            title='Discovery Opinion', slug='discovery-opinion'))
+        cls.visible_article = article_type.add_child(instance=ArticlePage(
+            title='Discoverable Article', slug='discoverable-article',
+            article_type=article_type, publishing_date=now))
+        cls.excluded_article = article_type.add_child(instance=ArticlePage(
+            title='Excluded Article', slug='excluded-article', article_type=article_type,
+            publishing_date=now, exclude_from_search=True))
+
+    @staticmethod
+    def listing(card_type, **values):
+        block = FacetedListingBlock()
+        value = block.to_python({'card_type': card_type, 'prefix': 'test', **values})
+        return build_listing_context(RequestFactory().get('/'), value)
+
+    def test_faceted_listings_hide_internal_and_excluded_content(self):
+        event_titles = {page.title for page in self.listing('event')['router_results']}
+        self.assertIn(self.public_event.title, event_titles)
+        self.assertIn(self.private_event.title, event_titles)
+        self.assertNotIn(self.internal_event.title, event_titles)
+        self.assertNotIn(self.excluded_event.title, event_titles)
+
+        resource_titles = {page.title for page in self.listing('resource')['router_results']}
+        self.assertIn(self.visible_article.title, resource_titles)
+        self.assertNotIn(self.excluded_article.title, resource_titles)
+
+    def test_automatic_blocks_hide_internal_and_excluded_events(self):
+        carousel = EventsCarouselBlock()
+        carousel_context = carousel.get_context(
+            carousel.to_python({'mode': 'auto', 'count': 30}), {'page': None})
+        carousel_titles = {page.title for page in carousel_context['events']}
+        self.assertIn(self.public_event.title, carousel_titles)
+        self.assertIn(self.private_event.title, carousel_titles)
+        self.assertNotIn(self.internal_event.title, carousel_titles)
+        self.assertNotIn(self.excluded_event.title, carousel_titles)
+
+        bento = ResourceBentoBlock()
+        bento_context = bento.get_context(bento.to_python({
+            'mode': 'auto', 'count': 9, 'content_types': ['event'],
+        }), {'page': None})
+        bento_titles = {page.title for page in bento_context['mobile_cards']}
+        self.assertIn(self.public_event.title, bento_titles)
+        self.assertIn(self.private_event.title, bento_titles)
+        self.assertNotIn(self.internal_event.title, bento_titles)
+        self.assertNotIn(self.excluded_event.title, bento_titles)
+
+
+class SearchDiscoveryTests(SimpleTestCase):
+    @staticmethod
+    def compiler(compiler_class):
+        return compiler_class(**{
+            name: None for name in signature(compiler_class).parameters
+        })
+
+    def test_standard_and_promoted_search_exclude_internal_events(self):
+        standard = self.compiler(CIGIOnlineSearchQueryCompiler).get_query()
+        promoted = self.compiler(CIGIOnlineElevatedSearchQueryCompiler).get_query()
+
+        self.assertIn(
+            internal_events_filter(),
+            standard['function_score']['query']['bool']['filter'],
+        )
+        self.assertIn(internal_events_filter(), promoted['bool']['filter'])
 
 
 class PersonRoleCrumbTests(TestCase):

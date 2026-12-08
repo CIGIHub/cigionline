@@ -8,6 +8,18 @@ from wagtail.search.backends.elasticsearch7 import (
 import shlex
 
 
+def internal_events_filter():
+    return {
+        "bool": {
+            "must_not": {
+                "term": {
+                    "core_contentpage__contentsubtype_filter": "Internal Event",
+                },
+            },
+        },
+    }
+
+
 def expand_program_filters(projects):
     """Expand primary program filters without changing indexed content tags."""
     if not projects:
@@ -351,7 +363,7 @@ class CIGIOnlineSearchQueryCompiler:
                     },
                 }],
             },
-        }]
+        }, internal_events_filter()]
         if self.contenttypes:
             filters.append({
                 "terms": {
@@ -703,7 +715,7 @@ class CIGIOnlineElevatedSearchQueryCompiler:
                 }],
             },
 
-        }]
+        }, internal_events_filter()]
         if self.contenttypes:
             filters.append({
                 "terms": {

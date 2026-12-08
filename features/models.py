@@ -185,16 +185,19 @@ class HomePageFeaturedEventsList(Page):
             featured_events = EventListPage.objects.first().get_featured_events()[:3]
             if not featured_events:
                 now = timezone.now()
-                future_events = EventPage.objects.prefetch_related(
+                from core.queries import discoverable_pages
+                available_events = discoverable_pages(EventPage.objects.prefetch_related(
                     'multimedia_page',
                     'topics',
-                ).live().public().filter(exclude_from_search=False, publishing_date__gt=now).order_by('publishing_date')[:3]
+                ).live().public())
+                future_events = available_events.filter(
+                    publishing_date__gt=now).order_by('publishing_date')[:3]
                 if len(future_events) < 3:
                     Q = models.Q
-                    past_events = EventPage.objects.prefetch_related(
-                        'multimedia_page',
-                        'topics',
-                    ).live().public().filter(exclude_from_search=False).filter(Q(event_end__isnull=True, publishing_date__lt=now) | Q(event_end__lt=now)).order_by('-publishing_date')[:3]
+                    past_events = available_events.filter(
+                        Q(event_end__isnull=True, publishing_date__lt=now)
+                        | Q(event_end__lt=now)
+                    ).order_by('-publishing_date')[:3]
                     featured_events = (list(future_events) + list(past_events))[:3]
                 else:
                     featured_events = future_events
