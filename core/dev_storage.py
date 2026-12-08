@@ -12,6 +12,7 @@ import os
 import urllib.parse
 import urllib.request
 
+from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,8 @@ STAGING_MEDIA_BASE = 'https://cigionline-static-staging-2025.s3.amazonaws.com/st
 
 class StagingPullThroughStorage(FileSystemStorage):
     def _pull_from_staging(self, name):
+        if not getattr(settings, 'DEV_MEDIA_PULL_THROUGH', True):
+            return
         local_path = self.path(name)
         if os.path.exists(local_path):
             return
