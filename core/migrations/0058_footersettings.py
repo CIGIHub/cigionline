@@ -22,7 +22,7 @@ class Migration(migrations.Migration):
                 ('organization_name', models.CharField(blank=True, default='Centre for International Governance Innovation (CIGI)', help_text='Shown in the copyright line. The year is added automatically.', max_length=255)),
                 ('newsletter_heading', models.CharField(blank=True, default='Subscribe to our newsletter', max_length=255)),
                 ('newsletter_intro', models.TextField(blank=True, default='Get regular updates on our research and events in your inbox.')),
-                ('newsletter_consent', wagtail.fields.RichTextField(blank=True, default='<p>By subscribing you agree to our <a href="/privacy-notice/">Privacy Policy</a>.</p>', help_text='Small print shown under the newsletter form.')),
+                ('newsletter_consent', wagtail.fields.RichTextField(blank=True, default='<p>By subscribing you agree to our <a href="/privacy-policy/">Privacy Policy</a>.</p>', help_text='Small print shown under the newsletter form.')),
                 ('twitter_url', models.URLField(blank=True, default='https://x.com/cigionline', verbose_name='X (Twitter) URL')),
                 ('linkedin_url', models.URLField(blank=True, default='https://www.linkedin.com/company/cigionline/', verbose_name='LinkedIn URL')),
                 ('youtube_url', models.URLField(blank=True, default='https://www.youtube.com/user/cigivideos', verbose_name='YouTube URL')),

@@ -37,7 +37,7 @@ FOOTER_COLUMNS = [
 
 # Legal links have real destinations.
 FOOTER_LEGAL = ('footer-legal', 'Footer Legal', [
-    ('Privacy Notice', '/privacy-notice/'),
+    ('Privacy Notice', '/privacy-policy/'),
     ('Terms of Service', '/terms-of-service/'),
 ])
 

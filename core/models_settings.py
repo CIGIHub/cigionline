@@ -150,7 +150,7 @@ class FooterSettings(BaseSiteSetting):
     newsletter_consent = RichTextField(
         blank=True,
         features=['link'],
-        default='<p>By subscribing you agree to our <a href="/privacy-notice/">Privacy Policy</a>.</p>',
+        default='<p>By subscribing you agree to our <a href="/privacy-policy/">Privacy Policy</a>.</p>',
         help_text='Small print shown under the newsletter form.',
     )
     twitter_url = models.URLField(blank=True, default='https://x.com/cigionline', verbose_name='X (Twitter) URL')
