@@ -23,8 +23,8 @@ http {
 	default_type application/octet-stream;
 	sendfile on;
 
-	#Must read the body in 5 seconds.
-	client_body_timeout 5;
+	#Must read the body in 30 seconds.
+	client_body_timeout 30;
 
 	client_max_body_size 100m;
 
