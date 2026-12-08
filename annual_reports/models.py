@@ -186,6 +186,9 @@ class AnnualReportSPAPage(RoutablePageMixin, FeatureablePageAbstract, Searchable
         ShareablePageAbstract.social_panel,
         SearchablePageAbstract.search_panel,
     ]
+    settings_panels = Page.settings_panels + [
+        BasicPageAbstract.qr_code_panel,
+    ]
 
     search_fields = Page.search_fields + SearchablePageAbstract.search_fields
 
