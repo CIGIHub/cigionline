@@ -149,6 +149,11 @@
     height: auto;
     width: 86px;
 
+    // The inline Medium footer logo also uses .cls-3 and hides it.
+    .cls-3 {
+      display: inline;
+    }
+
     circle {
       transition: fill 0.2s ease, stroke 0.2s ease;
     }
