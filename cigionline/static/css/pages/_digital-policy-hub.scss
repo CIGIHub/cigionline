@@ -1,0 +1,11 @@
+.page-digital-policy-hub {
+  .ds-stats__heading {
+    line-height: 1.1;
+  }
+
+  .dph-application-notice {
+    .ds-banner__description {
+      @include paragraph-1;
+    }
+  }
+}

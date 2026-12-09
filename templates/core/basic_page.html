@@ -11,6 +11,8 @@
   Theme-forked pages keep their own templates (get_template).
 {% endcomment %}
 
+{% block body_class %}page-{{ self.slug }}{% endblock %}
+
 {% block content %}
   {% with has_authored_hero=self.body|starts_with_hero %}
   {% if not has_authored_hero %}
