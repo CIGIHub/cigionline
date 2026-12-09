@@ -42,6 +42,36 @@ function wirePinbarAudio(bar, hero) {
   }
 }
 
+function boundArticlePinbar(bar, target, reading) {
+  let ticking = false;
+  const update = () => {
+    ticking = false;
+    const offset =
+      parseFloat(
+        window
+          .getComputedStyle(document.documentElement)
+          .getPropertyValue('--ds-header-pinned-height'),
+      ) || 0;
+    const pastTitle = target.getBoundingClientRect().bottom < offset;
+    const pastReading = reading.getBoundingClientRect().bottom <= offset + bar.offsetHeight;
+    const visible = pastTitle && !pastReading;
+    bar.classList.toggle(VISIBLE, visible);
+    bar.toggleAttribute('inert', !visible);
+  };
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!ticking) {
+        ticking = true;
+        window.requestAnimationFrame(update);
+      }
+    },
+    { passive: true },
+  );
+  window.addEventListener('resize', update);
+  update();
+}
+
 export default function initHeroPinbars(root = document) {
   root.querySelectorAll('[data-ds-hero-pinbar]').forEach((bar) => {
     if (bar.dataset.dsInit) return;
@@ -57,15 +87,28 @@ export default function initHeroPinbars(root = document) {
     // late. The bar appears the moment the title slides under the pinned header
     // row, which is when the reader loses sight of what page they are on.
     const target = hero.querySelector('.ds-hero__title') || hero;
-    const offset = parseFloat(
-      window.getComputedStyle(document.documentElement)
-        .getPropertyValue('--ds-header-pinned-height'),
-    ) || 0;
+    // The article audio bar is useful while reading, not over recommendations.
+    const reading =
+      bar.querySelector('[data-ds-pinbar-play]') &&
+      hero.closest('main')?.querySelector('.ds-reading:not(.ds-reading--section)');
+    if (reading) {
+      boundArticlePinbar(bar, target, reading);
+      return;
+    }
+    const offset =
+      parseFloat(
+        window
+          .getComputedStyle(document.documentElement)
+          .getPropertyValue('--ds-header-pinned-height'),
+      ) || 0;
 
-    const observer = new window.IntersectionObserver(([entry]) => {
-      const passed = !entry.isIntersecting && entry.boundingClientRect.bottom < offset;
-      bar.classList.toggle(VISIBLE, passed);
-    }, { rootMargin: `-${offset}px 0px 0px 0px` });
+    const observer = new window.IntersectionObserver(
+      ([entry]) => {
+        const passed = !entry.isIntersecting && entry.boundingClientRect.bottom < offset;
+        bar.classList.toggle(VISIBLE, passed);
+      },
+      { rootMargin: `-${offset}px 0px 0px 0px` },
+    );
     observer.observe(target);
   });
 }
