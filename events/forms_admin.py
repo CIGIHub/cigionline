@@ -25,6 +25,12 @@ class EventPageAdminForm(WagtailAdminPageForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        if "show_hero_banner" in self.fields:
+            self.fields["show_hero_banner"].help_text = _(
+                "To show a banner on the public event page, select a Banner Image at least "
+                "1920 pixels wide under Content → Images, then enable this option."
+            )
+
         if not getattr(self.instance, "registration_report_password_hash", ""):
             self.fields["registration_report_password"].help_text = _(
                 "Set a password to enable the public registration report at "

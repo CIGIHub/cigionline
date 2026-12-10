@@ -705,6 +705,7 @@ def event_hero_data(page, simple=False, invite=None, variant=None):
     if variant == 'registration':
         return _event_registration_hero_data(page)
     data = _base(page, 'content', simple)
+    data['image'] = page.image_banner
     data['byline_label'] = 'Speakers:'
     if getattr(page, 'event_type', ''):
         data['meta'].append(page.get_event_type_display() if hasattr(page, 'get_event_type_display') else page.event_type)
