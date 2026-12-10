@@ -6,8 +6,9 @@
     surface, accent    — surface classes (default light / red)
     heading, intro     — first-cell section title
     cta_url, cta_label, cta_scheme — optional "View All" in the title cell
-    feature            — the feature card page (image variant)
+    feature            — the first card's page
     compact_cards      — flat list of compact-card pages, one per slide (BugHerd #68)
+    image_display      — none, first, or all
     show_pagination    — truthy shows the dot/number pagination (default on)
 {% endcomment %}
 {# An empty rail renders nothing — no title cell, no surface band (BugHerd #297). #}
@@ -28,13 +29,21 @@
       <div class="swiper ds-carousel__swiper">
         <div class="swiper-wrapper" data-ds-reveal data-ds-reveal-stagger="80">
           {% if feature %}
-            <div class="swiper-slide ds-resource-carousel__slide ds-resource-carousel__slide--feature" data-ds-reveal-item>
-              {% card feature variant="resource-feature" %}
+            <div class="swiper-slide ds-resource-carousel__slide" data-ds-reveal-item>
+              {% if image_display == 'first' or image_display == 'all' %}
+                {% card feature variant="resource-feature" %}
+              {% else %}
+                {% card feature variant="resource-compact" %}
+              {% endif %}
             </div>
           {% endif %}
           {% for resource in compact_cards %}
             <div class="swiper-slide ds-resource-carousel__slide" data-ds-reveal-item>
-              {% card resource variant="resource-compact" %}
+              {% if image_display == 'all' %}
+                {% card resource variant="resource-feature" %}
+              {% else %}
+                {% card resource variant="resource-compact" %}
+              {% endif %}
             </div>
           {% endfor %}
         </div>

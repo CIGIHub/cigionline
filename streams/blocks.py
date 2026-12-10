@@ -1582,9 +1582,8 @@ class ExpertsCarouselBlock(ConditionalFieldsMixin, SurfaceMixin, ThemeableBlock)
 
 class ResourceCarouselBlock(ConditionalFieldsMixin, SurfaceMixin, ThemeableBlock):
     """Dynamic module: a swipeable rail of resources (any content type). The first
-    cell is the section title (heading + intro + "View All"); then one feature card
-    (image + pill + date + title + excerpt) followed by columns of two stacked
-    compact cards (same, no image). Resources: ``auto`` (most-recent live content),
+    cell is the section title (heading + intro + "View All"), followed by one
+    card per slide with optional images. Resources: ``auto`` (most-recent live content),
     ``theme_random`` (random recent content from sibling programs, then newest
     older content), or ``manual`` (hand-picked). Surface-aware (light default).
     """
@@ -1653,6 +1652,15 @@ class ResourceCarouselBlock(ConditionalFieldsMixin, SurfaceMixin, ThemeableBlock
         required=False,
         label='Items (manual)',
         help_text='Manual mode: choose and order the resources to show.', default=[],
+    )
+    image_display = blocks.ChoiceBlock(
+        choices=[
+            ('none', 'None'),
+            ('first', 'First item only'),
+            ('all', 'All items'),
+        ],
+        default='none',
+        label='Images',
     )
     show_pagination = blocks.BooleanBlock(required=False, default=True, label='Show pagination')
     loop = blocks.BooleanBlock(

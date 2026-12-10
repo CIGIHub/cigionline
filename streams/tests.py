@@ -4,6 +4,7 @@ from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 
 from articles.models import ArticlePage, ArticleTypePage
 from core.models import Theme
@@ -216,6 +217,30 @@ class ResourceCarouselBlockTests(TestCase):
         choices = dict(ResourceCarouselBlock().child_blocks['mode'].field.choices)
 
         self.assertIn('theme_random', choices)
+
+    def test_image_display_controls_which_slides_render_media(self):
+        block = ResourceCarouselBlock()
+        placeholder = static('assets/CIGI-default-recommended-thumb-1440x990.png')
+        for settings, expected_images in (
+            ({}, 0),  # Existing StreamField data has no image_display key.
+            ({'image_display': 'none'}, 0),
+            ({'image_display': 'first'}, 1),
+            ({'image_display': 'all'}, 2),
+        ):
+            with self.subTest(settings=settings):
+                value = block.to_python({
+                    'mode': 'manual',
+                    'items': [self.recent_one.pk, self.recent_two.pk],
+                    **settings,
+                })
+                html = block.render(value)
+
+                self.assertEqual(html.count('class="swiper-slide '), 2)
+                self.assertEqual(html.count('<img '), expected_images)
+                self.assertEqual(html.count(placeholder), expected_images)
+                self.assertLess(html.index(self.recent_one.title), html.index(self.recent_two.title))
+                if expected_images == 1:
+                    self.assertLess(html.index('<img '), html.index(self.recent_one.title))
 
     def test_random_theme_mode_returns_nothing_without_a_program_theme(self):
         unthemed = HomePage.objects.get().add_child(instance=ProjectPage(
