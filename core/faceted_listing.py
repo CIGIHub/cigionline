@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 
 PER_PAGE = 12
+MAX_EVENT_LIST_PAGES = 5
 
 # Card types whose card is a full-width horizontal row (date · title · icon),
 # laid out one-per-row rather than in the default 2-up grid
@@ -1264,6 +1265,12 @@ def build_listing_context(request, value, page=None, lazy=False, tab_slug=None):
     base['router_empty_source'] = not has_filters and not qs.exists()
     if lazy:
         return base
+
+    if card_type == 'event':
+        from events.models import EventListPage
+
+        if isinstance(page, EventListPage):
+            qs = qs[:per_page * MAX_EVENT_LIST_PAGES]
 
     paginator = Paginator(qs, per_page)
     page_obj = paginator.get_page(request.GET.get('%s-page' % prefix))

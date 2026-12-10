@@ -1,7 +1,7 @@
 import shutil
 import tempfile
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from inspect import signature
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -480,6 +480,38 @@ class AutomaticDiscoveryTests(TestCase):
         self.assertIn(self.private_event.title, bento_titles)
         self.assertNotIn(self.internal_event.title, bento_titles)
         self.assertNotIn(self.excluded_event.title, bento_titles)
+
+
+class EventListingPaginationTests(TestCase):
+    def test_events_archive_caps_filtered_results_at_five_pages(self):
+        home = HomePage.objects.get()
+        archive = home.add_child(instance=EventListPage(title='Events', slug='events'))
+        now = timezone.now()
+        for day in range(1, 62):
+            archive.add_child(instance=EventPage(
+                title=f'Event {day}', publishing_date=now - timedelta(days=day),
+                location_name='Waterloo' if day == 61 else 'Toronto',
+            ))
+        value = {'card_type': 'event', 'prefix': 'events', 'facets': ['location']}
+        factory = RequestFactory()
+        request = factory.get('/events/', {'events-page': '6'})
+
+        capped = build_listing_context(request, value, page=archive)
+        self.assertEqual(capped['router_total'], 60)
+        self.assertEqual(capped['router_page_range'], [1, 2, 3, 4, 5])
+        self.assertEqual(capped['router_page'].number, 5)
+        self.assertFalse(capped['router_page'].has_next())
+        self.assertEqual([event.title for event in capped['router_results']],
+                         [f'Event {day}' for day in range(49, 61)])
+
+        filtered = build_listing_context(
+            factory.get('/events/', {'events-location': 'Waterloo'}), value, page=archive)
+        self.assertEqual(filtered['router_total'], 1)
+        self.assertEqual([event.title for event in filtered['router_results']], ['Event 61'])
+
+        embedded = build_listing_context(request, value, page=home)
+        self.assertEqual(embedded['router_total'], 61)
+        self.assertEqual(embedded['router_page'].number, 6)
 
 
 class SearchDiscoveryTests(SimpleTestCase):
