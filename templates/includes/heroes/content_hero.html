@@ -14,15 +14,20 @@
 {# ds-hero--registration: the event registration pages' dark variant (Event Form 1705:20340) — date stamp beside the title, ruled aside, no divider. #}
 <header class="ds-hero ds-hero--content ds-surface ds-surface--{{ hero.surface|default:'light' }} ds-surface--accent-{{ hero.accent|default:'red' }}{% if hero.simple %} ds-hero--simple{% endif %}{% if hero.is_registration %} ds-hero--registration{% endif %}">
   {% if hero.image and hero.banner %}
-    <div class="ds-hero__banner">
-      {% if hero.image.file.name|lower|slice:"-4:" == ".gif" %}
-        {# Renditions flatten animated GIFs — serve the original, as legacy did. #}
-        <img src="{{ hero.image.file.url }}" alt="{{ hero.image.caption|default:'' }}">
-      {% else %}
-        {# 21:9 to match the banner's aspect box (Kay, BugHerd #296). #}
-        {% image hero.image fill-2400x1029 %}
+    <figure class="ds-hero__figure">
+      <div class="ds-hero__banner">
+        {% if hero.image.file.name|lower|slice:"-4:" == ".gif" %}
+          {# Renditions flatten animated GIFs — serve the original, as legacy did. #}
+          <img src="{{ hero.image.file.url }}" alt="{{ hero.image.default_alt_text }}">
+        {% else %}
+          {# 21:9 to match the banner's aspect box (Kay, BugHerd #296). #}
+          {% image hero.image fill-2400x1029 %}
+        {% endif %}
+      </div>
+      {% if hero.image.caption %}
+        <figcaption class="ds-hero__caption ds-container">{{ hero.image.caption }}</figcaption>
       {% endif %}
-    </div>
+    </figure>
   {% endif %}
   <div class="ds-hero__inner ds-container">
     {% include "includes/breadcrumbs.html" with crumbs=hero.breadcrumb %}

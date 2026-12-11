@@ -57,7 +57,9 @@
 
 {% block content %}
   {% preview_cache_bust as is_preview %}
-  {% cache 604800 self.page_cache_key request.path request.user.username self.pk self.latest_revision_created_at request.GET.urlencode is_preview %}
+  {% define self.image_banner|default:self.image_hero as banner_image %}
+  {% define banner_image.caption|default:'' as banner_caption %}
+  {% cache 604800 self.page_cache_key request.path request.user.username self.pk self.latest_revision_created_at request.GET.urlencode is_preview banner_caption %}
     {% block hero %}
       {% page_hero self %}
     {% endblock %}
