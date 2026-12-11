@@ -1044,57 +1044,53 @@ class ContentPage(Page, SearchablePageAbstract):
 
     @cached_property
     def recommended_content(self):
-        recommended_content = self._dedup_pages(
-            self.get_recommended() + self.get_body_recommended()
-        )
-        exclude_ids = [self.id]
-        exclude_ids += [item.id for item in recommended_content]
-
-        additional_content = list(ContentPage.objects.specific().live().public().filter(
-            exclude_from_search=False,
-            topics__in=self.topics.values_list('id', flat=True),
-            publishing_date__isnull=False,
-            eventpage__isnull=True
-        ).exclude(
-            id__in=exclude_ids
-        ).exclude(
-            articlepage__article_type__title='CIGI in the News'
-        ).exclude(
-            publicationpage__publication_type__title__in=['Working Paper', 'DigiFin Policy Brief']
-        ).exclude(
-            path__startswith='00010002'
-        ).prefetch_related('authors__author', 'topics').distinct().order_by('-publishing_date')[:max(0, 12 - len(recommended_content))])
-
-        recommended_content = list(recommended_content) + additional_content
-
-        return recommended_content
+        return self._build_recommendations(self.get_recommended())
 
     @cached_property
     def recommended_content_preview(self):
-        recommended_pages = self._dedup_pages(
-            [page.recommended_content_page.specific for page in self.recommended.all()[:3]]
-            + self.get_body_recommended()
-        )
+        picks = [page.recommended_content_page.specific for page in self.recommended.all()[:3]]
+        return self._build_recommendations(picks, is_preview=True)
 
-        exclude_ids = [self.id]
-        exclude_ids += [item.id for item in recommended_pages]
+    def _build_recommendations(self, picks, *, is_preview=False):
+        from core.faceted_listing import OPINION_TYPE_SLUGS
 
-        additional_content = list(ContentPage.objects.specific().live().public().filter(
+        picks = picks + self.get_body_recommended()
+        article_type = getattr(self.specific, 'article_type', None)
+        opinions_only = article_type and article_type.slug in OPINION_TYPE_SLUGS
+        if opinions_only:
+            picks = [
+                page for page in picks
+                if page.id != self.id
+                and getattr(getattr(page, 'article_type', None), 'slug', None) in OPINION_TYPE_SLUGS
+            ]
+
+        recommended_pages = self._dedup_pages(picks)
+        additional_content = ContentPage.objects.specific().live().public().filter(
             exclude_from_search=False,
             topics__in=self.topics.values_list('id', flat=True),
             publishing_date__isnull=False,
             eventpage__isnull=True
-        ).exclude(id__in=exclude_ids).exclude(
+        ).exclude(
+            id__in=[self.id] + [page.id for page in recommended_pages]
+        ).exclude(
             articlepage__article_type__title='CIGI in the News'
-        ).prefetch_related('authors__author', 'topics').distinct().order_by('-publishing_date')[:max(0, 12 - len(recommended_pages))])
+        )
+        if opinions_only:
+            additional_content = additional_content.filter(articlepage__article_type__slug__in=OPINION_TYPE_SLUGS)
+        if not is_preview:
+            additional_content = additional_content.exclude(
+                publicationpage__publication_type__title__in=['Working Paper', 'DigiFin Policy Brief']
+            ).exclude(path__startswith='00010002')
 
-        recommended_content = list(recommended_pages) + additional_content
-
-        return recommended_content
+        remaining = max(0, 12 - len(recommended_pages))
+        additional_content = additional_content.prefetch_related(
+            'authors__author', 'topics'
+        ).distinct().order_by('-publishing_date')[:remaining]
+        return recommended_pages + list(additional_content)
 
     def page_cache_key(self):
         series = f'S:{self.specific.article_series.id}' if self.specific and self.specific.article_series else ''
-        return f'Ct:{self.specific.contenttype}Cst:{self.specific.contentsubtype}Id:{self.id}{series}'
+        return f'v2:Ct:{self.specific.contenttype}Cst:{self.specific.contentsubtype}Id:{self.id}{series}'
 
     authors_panel = MultiFieldPanel(
         [

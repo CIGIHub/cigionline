@@ -2,7 +2,9 @@ import datetime
 
 from django.template.loader import render_to_string
 from django.utils import timezone
+from core.models import ContentPageRecommendedContent
 from home.models import HomePage
+from research.models import TopicPage
 from wagtail.test.utils import WagtailPageTestCase
 
 from .models import (
@@ -92,6 +94,41 @@ class ArticlePageTests(WagtailPageTestCase):
         self.assertIn('href="/about/human-analysis-standard/"', html)
         self.assertIn('Human Analysis Standard', html)
         self.assertIn("This opinion's analysis", html)
+
+    def test_opinion_recommendations_filter_all_sources(self):
+        home = HomePage.objects.get()
+        articles = home.add_child(instance=ArticleListPage(title='Articles'))
+        opinion = articles.add_child(instance=ArticleTypePage(title='Opinion'))
+        essay = articles.add_child(instance=ArticleTypePage(title='Essays'))
+        news = articles.add_child(instance=ArticleTypePage(title='News Releases', slug='news-release'))
+        topic = home.add_child(instance=TopicPage(title='Shared topic'))
+
+        def add_article(title, article_type, *, shares_topic=False):
+            page = articles.add_child(instance=ArticlePage(
+                title=title, article_type=article_type, publishing_date=timezone.now(),
+            ))
+            if shares_topic:
+                page.topics.set([topic])
+                page.save()
+            return page
+
+        source = add_article('Source opinion', opinion, shares_topic=True)
+        panel_pick = add_article('Recommended opinion', opinion)
+        body_pick = add_article('Recommended essay', essay)
+        topic_match = add_article('Matching opinion', opinion, shares_topic=True)
+        news_pick = add_article('Recommended news', news)
+        news_match = add_article('Matching news', news, shares_topic=True)
+        for index, page in enumerate([news_pick, panel_pick, source]):
+            ContentPageRecommendedContent.objects.create(
+                content_page=source, recommended_content_page=page, sort_order=index,
+            )
+        source.body = [('recommended', news_pick), ('recommended', body_pick)]
+        source.save()
+
+        expected = [panel_pick.id, body_pick.id, topic_match.id]
+        self.assertEqual([page.id for page in source.recommended_content], expected)
+        self.assertEqual([page.id for page in source.recommended_content_preview], expected)
+        self.assertIn(source.id, [page.id for page in news_match.recommended_content])
 
 
 class ArticleSeriesListPageTests(WagtailPageTestCase):
