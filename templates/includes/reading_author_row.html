@@ -18,7 +18,7 @@
         {% if person.position %}<p class="ds-reading__author-title">{{ person.position }}</p>{% endif %}
       </div>
       {% if person.image_square %}
-        {% image person.image_square fill-144x144 class="ds-reading__author-avatar" %}
+        {% image person.image_square fill-320x320 class="ds-reading__author-avatar" %}
       {% endif %}
     </div>
     {% if not item.hide_link and person.short_bio|length > 1 %}
@@ -34,7 +34,7 @@
         <p class="ds-reading__author-name">{{ item.value.guest }}</p>
       </div>
       {% if item.value.image %}
-        {% image item.value.image fill-144x144 class="ds-reading__author-avatar" %}
+        {% image item.value.image fill-320x320 class="ds-reading__author-avatar" %}
       {% endif %}
     </div>
     {% if item.value.bio %}

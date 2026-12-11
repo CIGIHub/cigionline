@@ -11,7 +11,7 @@
       {% if url %}<a class="ds-expert-card__name" href="{{ url }}">{{ name }}</a>{% else %}<span class="ds-expert-card__name">{{ name }}</span>{% endif %}
       {% if show_title and role %}<p class="ds-expert-card__role">{{ role }}</p>{% endif %}
     </div>
-    {% if avatar %}<div class="ds-expert-card__avatar">{% image avatar fill-144x144 %}</div>{% endif %}
+    {% if avatar %}<div class="ds-expert-card__avatar">{% image avatar fill-320x320 %}</div>{% endif %}
   </div>
 
   {% if show_bio and bio %}
