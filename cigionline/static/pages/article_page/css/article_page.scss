@@ -112,6 +112,32 @@
   }
 }
 
+.article-disclaimers {
+  border-top: var(--border-divider) solid var(--surface-border);
+  display: grid;
+  gap: var(--space-16);
+  padding-top: var(--space-24);
+
+  > .ds-disclaimer {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .article-series-disclaimer p:last-child {
+    margin-bottom: 0;
+  }
+
+  .has-disclaimer__link {
+    border: 0;
+    padding: 0;
+    text-decoration: none;
+  }
+}
+
+.article-subscribe {
+  padding-bottom: var(--space-40);
+}
+
 .article-series-disclaimer {
   color: $cigi-text-grey;
   font-size: 0.85em;
@@ -170,7 +196,7 @@
     }
   }
 
-  p {
+  &:not(.ds-disclaimer) p {
     font-size: var(--font-size-14);
     line-height: 1.35;
     margin: 0;

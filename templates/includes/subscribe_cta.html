@@ -6,7 +6,9 @@
   the footer.
 {% endcomment %}
 <section class="ds-subscribe{% if subscribe_scheme and subscribe_scheme != 'red' %} ds-subscribe--{{ subscribe_scheme }}{% endif %}" aria-label="Newsletter sign-up">
-  <img class="ds-subscribe__bg" src="{% static 'assets/ds-subscribe-bg.png' %}" alt="" aria-hidden="true">
+  {% if not hide_subscribe_background_image %}
+    <img class="ds-subscribe__bg" src="{% static 'assets/ds-subscribe-bg-v2.jpg' %}" alt="" aria-hidden="true">
+  {% endif %}
   <span class="ds-subscribe__wash" aria-hidden="true"></span>
   <div class="ds-subscribe__inner">
     <h2 class="ds-subscribe__heading">{{ settings.core.FooterSettings.newsletter_heading|default:"Subscribe to Our Newsletter" }}</h2>

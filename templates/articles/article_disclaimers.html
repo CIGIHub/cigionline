@@ -1,0 +1,17 @@
+{% load wagtailcore_tags %}
+
+{% if self.article_series_disclaimer or not self.hide_disclaimer or self.show_has_disclaimer %}
+  <div class="article-disclaimers">
+    {% if self.article_series_disclaimer %}
+      <div class="article-series-disclaimer">{{ self.article_series_disclaimer|richtext }}</div>
+    {% endif %}
+
+    {% if not self.hide_disclaimer %}
+      {% include 'includes/disclaimer_ds.html' with inside_reading=True additional_disclaimers=self.get_additional_disclaimers %}
+    {% endif %}
+
+    {% if self.show_has_disclaimer %}
+      {% include 'includes/has_disclaimer.html' with inside_reading=True %}
+    {% endif %}
+  </div>
+{% endif %}

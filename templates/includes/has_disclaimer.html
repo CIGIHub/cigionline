@@ -1,13 +1,17 @@
-<section class="has-disclaimer ds-surface ds-surface--light" aria-label="Human Analysis Standard">
-  <div class="ds-reading ds-reading--section ds-container">
-    <div class="ds-reading__main">
-      <a class="has-disclaimer__link" href="/about/human-analysis-standard/" target="_blank" rel="noopener noreferrer">
-        {% include "includes/HAS-logo-digital.svg" %}
-        <p>
-          This opinion's analysis was developed and approved by the named human authors under documented review
-          controls; AI assistance was judicious, disclosed and verified.
-        </p>
-      </a>
+<section class="has-disclaimer {% if inside_reading %}ds-disclaimer{% else %}ds-surface ds-surface--light{% endif %}" aria-label="Human Analysis Standard">
+  {% if not inside_reading %}
+    <div class="ds-reading ds-reading--section ds-container">
+      <div class="ds-reading__main">
+  {% endif %}
+  <a class="has-disclaimer__link" href="/about/human-analysis-standard/" target="_blank" rel="noopener noreferrer">
+    {% include "includes/HAS-logo-digital.svg" %}
+    <p>
+      This opinion's analysis was developed and approved by the named human authors under documented review
+      controls; AI assistance was judicious, disclosed and verified.
+    </p>
+  </a>
+  {% if not inside_reading %}
+      </div>
     </div>
-  </div>
+  {% endif %}
 </section>

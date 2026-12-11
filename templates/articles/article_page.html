@@ -88,42 +88,19 @@
         {% include "includes/from_the_archives_blurb.html" with blurb=self.from_the_archives_blurb %}
       {% endif %}
       {% if self.body %}
-        {% if self.article_type.title == 'CIGI in the News' or self.article_type.title == 'News Releases' %}
-          {# Unified news layout (CIGI News Template ≡ In the News): #}
-          {# shell → Subscribe band after the body → recommendations. The external #}
-          {# "Read the full article" action lives in the news hero. Excerpting stays #}
-          {# type-gated: only In the News items with an external link are truncated. #}
-          {% if self.article_type.title == 'CIGI in the News' and self.website_url and not self.hide_excerpt %}
-            {% include "includes/reading_body.html" with page=self body_html=self.body|truncatewords_html:100 intro_note="The following is an excerpt. To view the full article please visit the link above." authors=self.authors.all author_count=self.author_count authors_intro=self.authors_intro %}
-          {% else %}
-            {% include "includes/reading_body.html" with page=self body=self.body footnotes=self.footnotes works_cited=self.works_cited authors=self.authors.all author_count=self.author_count suppress_subscribe=True authors_intro=self.authors_intro %}
-          {% endif %}
-          <div class="ds-container ds-subscribe-band">
-            {% include "includes/subscribe_cta.html" %}
-          </div>
+        {% if self.article_type.title == 'CIGI in the News' and self.website_url and not self.hide_excerpt %}
+          {% include "includes/reading_body.html" with page=self body_html=self.body|truncatewords_html:100 intro_note="The following is an excerpt. To view the full article please visit the link above." authors=self.authors.all author_count=self.author_count authors_intro=self.authors_intro suppress_subscribe=True end_template="articles/article_disclaimers.html" %}
         {% else %}
-          {% include "includes/reading_body.html" with page=self body=self.body footnotes=self.footnotes works_cited=self.works_cited authors=self.authors.all author_count=self.author_count authors_intro=self.authors_intro %}
+          {% include "includes/reading_body.html" with page=self body=self.body footnotes=self.footnotes works_cited=self.works_cited authors=self.authors.all author_count=self.author_count authors_intro=self.authors_intro suppress_subscribe=True end_template="articles/article_disclaimers.html" %}
         {% endif %}
+      {% elif self.article_series_disclaimer or not self.hide_disclaimer or self.show_has_disclaimer %}
+        {% include "includes/reading_body.html" with end_template="articles/article_disclaimers.html" %}
       {% endif %}
 
-      {% if self.article_series_disclaimer %}
-        <div class="container">
-          <div class="row justify-content-center">
-            <div class="col col-md-10 col-lg-8">
-              <div class="article-series-disclaimer">
-                {{self.article_series_disclaimer|richtext}}
-              </div>
-            </div>
-          </div>
+      {% if self.body %}
+        <div class="article-subscribe ds-container">
+          {% include "includes/subscribe_cta.html" with hide_subscribe_background_image=True %}
         </div>
-      {% endif %}
-
-      {% if not self.hide_disclaimer %}
-        {% include 'includes/disclaimer_ds.html' with additional_disclaimers=self.get_additional_disclaimers %}
-      {% endif %}
-
-      {% if self.show_has_disclaimer %}
-        {% include 'includes/has_disclaimer.html' %}
       {% endif %}
 
     {% endblock %}

@@ -19,6 +19,8 @@
     author_count— optional count (pluralizes the aside heading)
     editors     — optional page.editors queryset (second aside group)
     editor_count— optional count (pluralizes the editors heading)
+    end_template — optional template after footnotes and supporting materials
+                   inside the reading column
     surface     — optional surface variant for the shell (default light;
                   the podcast single passes its page surface)
     measure     — optional measure modifier; 'video' centres the main column at
@@ -109,6 +111,7 @@
       {% endif %}
 
       {% if page %}{% supporting_materials page %}{% endif %}
+      {% if end_template %}{% include end_template %}{% endif %}
     </div>
 
     {# Groups are filtered to the rows that would actually render (archived #}
