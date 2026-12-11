@@ -58,7 +58,7 @@
           {% endif %}
           {% if compact_cards %}
             <div class="ds-resource-bento__list" data-ds-reveal-item>
-              {% for resource in compact_cards %}{% card resource variant="media-compact" show_date=self.show_date show_author=self.show_author %}{% endfor %}
+              {% for resource in compact_cards %}{% card resource variant="media-compact" show_date=self.show_date show_author=self.show_author bento_feature_list=True %}{% endfor %}
             </div>
           {% endif %}
         </div>

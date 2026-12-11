@@ -412,6 +412,40 @@ class CardPlaceholderTests(SimpleTestCase):
 
         self.assertFalse(card_data(page, variant='media-compact', pills=[])['show_media'])
 
+    def test_feature_and_list_square_thumbnails_by_content_type(self):
+        image = get_image_model()(title='Card image', collection_id=1)
+        rendition = Mock()
+        rendition.img_tag.return_value = '<img src="/card.jpg" alt="Card image">'
+        for content_type, article_slug, show_thumbnail in (
+            ('Opinion', 'opinion', True),
+            ('Opinion', 'op-eds', True),
+            ('Opinion', 'essays', True),
+            ('Opinion', 'interviews', False),
+            ('Opinion', 'cigi-in-the-news', False),
+            ('Opinion', 'news-release', False),
+            ('Event', None, False),
+            ('Publication', None, True),
+        ):
+            with self.subTest(content_type=content_type, article_slug=article_slug):
+                page = SimpleNamespace(
+                    title='Card title', image_feature=image,
+                    article_type=SimpleNamespace(slug=article_slug) if article_slug else None,
+                    contenttype=content_type, contentsubtype=content_type,
+                    get_url=lambda request=None: '/card/',
+                )
+                page.specific = page
+                with patch.object(image, 'get_rendition', return_value=rendition) as get_rendition:
+                    html = render_to_string('streams/resource_bento_block.html', {
+                        'self': {'layout': 'split'},
+                        'feature': page,
+                        'compact_cards': [page],
+                        'mobile_cards': [page],
+                    })
+                specs = [call.args[0].spec for call in get_rendition.call_args_list]
+                self.assertEqual('ds-card__thumb' in html, show_thumbnail)
+                self.assertEqual('fill-350x350' in specs, show_thumbnail)
+                self.assertEqual(sum(spec != 'fill-350x350' for spec in specs), 2)
+
 
 class AutomaticDiscoveryTests(TestCase):
     @classmethod

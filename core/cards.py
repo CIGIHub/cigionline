@@ -336,7 +336,7 @@ def type_of_content_data(page):
 
 def card_data(page, variant='media-vertical', pills=None, cta_label='Read More',
               cta_scheme='on-light', show_date=None,
-              show_author=False, request=None):
+              show_author=False, request=None, bento_feature_list=False):
     """Normalise a page into card render context.
 
     Base covers url + title + project pills (the `article-list-row` essentials).
@@ -365,15 +365,21 @@ def card_data(page, variant='media-vertical', pills=None, cta_label='Read More',
         data['image'] = _card_image(page)
         data['show_media'] = variant != 'event'
         data['excerpt'] = _card_excerpt(page)
-        # Opinion-family articles render text-only in the bento side column
-        # (BugHerd #120) — no thumb, title/type stack does the work.
         if variant == 'media-compact':
+            from core.faceted_listing import OPINION_TYPE_SLUGS
+
             article_type = getattr(page, 'article_type', None)
-            if article_type is not None:
-                from core.faceted_listing import OPINION_TYPE_SLUGS
-                if article_type.slug in OPINION_TYPE_SLUGS:
-                    data['image'] = None
-                    data['show_media'] = False
+            article_slug = getattr(article_type, 'slug', None)
+            if bento_feature_list:
+                hide_thumbnail = (
+                    getattr(page, 'contenttype', '') == 'Event'
+                    or article_slug in ('interviews', 'cigi-in-the-news', 'news-release')
+                )
+            else:
+                hide_thumbnail = article_slug in OPINION_TYPE_SLUGS
+            if hide_thumbnail:
+                data['image'] = None
+                data['show_media'] = False
         # cta_scheme picks the outline button colour scheme (on-light / on-dark)
         # — the button isn't surface-aware, so the consuming module sets it.
         data['cta'] = {'label': cta_label, 'url': data['url'], 'scheme': cta_scheme}

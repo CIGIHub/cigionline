@@ -40,7 +40,7 @@ def topic_pills(topics, page=None):
 @register.inclusion_tag('includes/card.html', takes_context=True)
 def card(context, page, variant='media-vertical', pills=None, cta_label='Read More',
          cta_scheme='on-light', show_date=None, show_author=False,
-         show_excerpt=False, tall_media=False):
+         show_excerpt=False, tall_media=False, bento_feature_list=False):
     """Render a shared content card for a page.
 
     Usage: ``{% card page variant="article-list-row" %}``. Data comes from
@@ -55,7 +55,7 @@ def card(context, page, variant='media-vertical', pills=None, cta_label='Read Mo
     data = card_data(page, variant=variant, pills=pills, cta_label=cta_label,
                      cta_scheme=cta_scheme,
                      show_date=show_date, show_author=show_author,
-                     request=context.get('request'))
+                     request=context.get('request'), bento_feature_list=bento_feature_list)
     # media-stacked renders its excerpt only where the design asks for it (the
     # bento's mobile rail, Figma 1363-124701) — the desktop left column omits it.
     data['show_excerpt'] = show_excerpt

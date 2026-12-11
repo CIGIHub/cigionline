@@ -12,7 +12,7 @@
 <div class="ds-card ds-card--{{ variant }}">
   {% if variant == "media-vertical" %}
     {% if show_media %}
-      <div class="ds-accent-media ds-card__media ds-card__media--wide">{% if image %}{% image image fill-740x416 %}{% else %}<img src="{% static 'assets/CIGI-default-recommended-thumb-1440x990.png' %}" alt="">{% endif %}</div>
+      <div class="ds-accent-media ds-card__media ds-card__media--wide">{% if image %}{% image image fill-1480x832 %}{% else %}<img src="{% static 'assets/CIGI-default-recommended-thumb-1440x990.png' %}" alt="">{% endif %}</div>
     {% endif %}
     <div class="ds-card__body">
       {% include "includes/card/_pills.html" %}
@@ -37,7 +37,7 @@
     {% if show_media %}<div class="ds-card__thumb">{% if image %}{% image image fill-350x350 %}{% else %}<img src="{% static 'assets/CIGI-default-recommended-thumb.png' %}" alt="">{% endif %}</div>{% endif %}
   {% elif variant == "media-stacked" %}
     {# Image on top, then taxonomy pill(s), title, type-of-content (BugHerd #7 — bento left column). #}
-    {% if show_media %}<div class="ds-accent-media ds-card__media ds-card__media--wide">{% if image %}{% image image fill-740x416 %}{% else %}<img src="{% static 'assets/CIGI-default-recommended-thumb-1440x990.png' %}" alt="">{% endif %}</div>{% endif %}
+    {% if show_media %}<div class="ds-accent-media ds-card__media ds-card__media--wide">{% if image %}{% image image fill-1480x832 %}{% else %}<img src="{% static 'assets/CIGI-default-recommended-thumb-1440x990.png' %}" alt="">{% endif %}</div>{% endif %}
     <div class="ds-card__body">
       {% include "includes/card/_pills.html" %}
       {% if date and show_date %}<p class="ds-card__date">{{ date|date:"F j, Y" }}</p>{% endif %}
@@ -49,7 +49,7 @@
   {% elif variant == "resource-feature" or variant == "resource-compact" %}
     {% if variant == "resource-feature" and show_media %}
       {# tall_media: duo-bento features crop square — 1:1 per BugHerd #108 (supersedes #31's 740x800). #}
-      <div class="ds-accent-media ds-card__media ds-card__media--{% if tall_media %}square{% else %}wide{% endif %}">{% if image %}{% if tall_media %}{% image image fill-740x740 %}{% else %}{% image image fill-740x416 %}{% endif %}{% else %}<img src="{% static 'assets/CIGI-default-recommended-thumb-1440x990.png' %}" alt="">{% endif %}</div>
+      <div class="ds-accent-media ds-card__media ds-card__media--{% if tall_media %}square{% else %}wide{% endif %}">{% if image %}{% if tall_media %}{% image image fill-740x740 %}{% else %}{% image image fill-1480x832 %}{% endif %}{% else %}<img src="{% static 'assets/CIGI-default-recommended-thumb-1440x990.png' %}" alt="">{% endif %}</div>
     {% endif %}
     <div class="ds-card__body">
       {% include "includes/card/_pills.html" %}
