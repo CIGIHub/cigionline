@@ -91,18 +91,12 @@
       {% endif %}
       {% if self.body %}
         {% if self.article_type.title == 'CIGI in the News' and self.website_url and not self.hide_excerpt %}
-          {% include "includes/reading_body.html" with page=self body_html=self.body|truncatewords_html:100 intro_note="The following is an excerpt. To view the full article please visit the link above." authors=self.authors.all author_count=self.author_count authors_intro=self.authors_intro suppress_subscribe=True end_template="articles/article_disclaimers.html" %}
+          {% include "includes/reading_body.html" with page=self body_html=self.body|truncatewords_html:100 intro_note="The following is an excerpt. To view the full article please visit the link above." authors=self.authors.all author_count=self.author_count authors_intro=self.authors_intro suppress_subscribe=True end_template="articles/article_reading_end.html" %}
         {% else %}
-          {% include "includes/reading_body.html" with page=self body=self.body footnotes=self.footnotes works_cited=self.works_cited authors=self.authors.all author_count=self.author_count authors_intro=self.authors_intro suppress_subscribe=True end_template="articles/article_disclaimers.html" %}
+          {% include "includes/reading_body.html" with page=self body=self.body footnotes=self.footnotes works_cited=self.works_cited authors=self.authors.all author_count=self.author_count authors_intro=self.authors_intro suppress_subscribe=True end_template="articles/article_reading_end.html" %}
         {% endif %}
       {% elif self.article_series_disclaimer or not self.hide_disclaimer or self.show_has_disclaimer %}
-        {% include "includes/reading_body.html" with end_template="articles/article_disclaimers.html" %}
-      {% endif %}
-
-      {% if self.body %}
-        <div class="article-subscribe ds-container">
-          {% include "includes/subscribe_cta.html" with hide_subscribe_background_image=True %}
-        </div>
+        {% include "includes/reading_body.html" with end_template="articles/article_reading_end.html" %}
       {% endif %}
 
     {% endblock %}

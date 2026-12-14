@@ -134,8 +134,9 @@
   }
 }
 
-.article-subscribe {
-  padding-bottom: var(--space-40);
+.article-reading-end {
+  display: grid;
+  gap: var(--space-24);
 }
 
 .article-series-disclaimer {
