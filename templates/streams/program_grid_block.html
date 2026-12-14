@@ -22,9 +22,9 @@
 
     {% if grid_pages %}
       <ul class="ds-program-grid__grid{% if grid_pages|length == 2 %} ds-program-grid__grid--two{% endif %}" data-ds-reveal data-ds-reveal-stagger="80">
-        {% for content, pills in grid_cards %}
+        {% for content, pills, url in grid_cards %}
           <li class="ds-program-grid__card {{ grid_accent_class }}" data-ds-reveal-item>
-            {% card content variant="media-vertical" pills=pills %}
+            {% card content variant="media-vertical" pills=pills url_override=url %}
           </li>
         {% endfor %}
       </ul>

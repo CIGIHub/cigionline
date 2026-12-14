@@ -320,6 +320,12 @@ def set_json_reference(value, path, target_pk):
                 if last:
                     item["value"] = target_pk
                     return
+                # A reindexed Program Grid can point to the nested chooser
+                # while its saved list item still contains only the page ID.
+                if (tokens[index - 1] == "programs" and tokens[index + 1:] == ["program"]
+                        and isinstance(item["value"], (int, str))):
+                    item["value"] = {"program": target_pk}
+                    return
                 current = item["value"]
                 continue
             if token.isdigit() and int(token) < len(current):

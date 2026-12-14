@@ -336,7 +336,7 @@ def type_of_content_data(page):
 
 def card_data(page, variant='media-vertical', pills=None, cta_label='Read More',
               cta_scheme='on-light', show_date=None,
-              show_author=False, request=None, bento_feature_list=False):
+              show_author=False, request=None, bento_feature_list=False, url_override=None):
     """Normalise a page into card render context.
 
     Base covers url + title + project pills (the `article-list-row` essentials).
@@ -357,7 +357,7 @@ def card_data(page, variant='media-vertical', pills=None, cta_label='Read More',
         # get_url(request) → a relative path on the current site; the bare .url
         # property has no request and falls back to the Site's absolute root_url
         # (i.e. www.cigionline.org), which breaks links on localhost/staging.
-        'url': page.get_url(request=request),
+        'url': url_override or page.get_url(request=request),
         'title': display_title(page),
         'pills': page_pills(page) if pills is None else pills,
     }

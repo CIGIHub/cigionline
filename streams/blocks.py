@@ -25,6 +25,7 @@ from wagtail.snippets.blocks import SnippetChooserBlock
 from wagtailmedia.blocks import AbstractMediaChooserBlock
 import pytz
 from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.template import TemplateDoesNotExist
 from django.template.loader import get_template, render_to_string
 
@@ -1014,10 +1015,16 @@ def scope_content_qs(qs, page):
 
 
 def manual_programs(value):
-    """The authored multi-program list (BugHerd #62) — the composable ``programs``
-    ListBlock any program module can carry. Returns specific live ProjectPages,
-    in chooser order."""
-    return [p.specific for p in (value.get('programs') or []) if p and p.live]
+    """Return the live programs and their optional card URLs in chooser order."""
+    picked = []
+    for selection in value.get('programs') or []:
+        if isinstance(selection, blocks.StructValue):
+            program, url = selection['program'], selection['external_url']
+        else:
+            program, url = selection, None
+        if program and program.live:
+            picked.append((program.specific, url))
+    return picked
 
 
 def program_card_pills(page):
@@ -1071,16 +1078,18 @@ def program_module_context(value, page):
         # Manual multi-program pick (BugHerd #62): the chosen programs render as
         # the cards, exactly like the theme-auto branch. No single theme owns
         # the set, so no accent lock, and the program cards carry no pill row.
+        programs, urls = zip(*picked)
         return {
             'program': None,
             'accent': 'red',
             'accent_class': '',
-            'pages': picked,
-            'cards': program_cards(picked),
+            'pages': list(programs),
+            'cards': program_cards(programs),
+            'card_urls': urls,
         }
 
     # A single pick in the multi-list behaves like the legacy one-program chooser.
-    program = (picked[0] if picked else
+    program = (picked[0][0] if picked else
                resolve_program(value.get('program_source'), value.get('program'), page))
 
     theme = None
@@ -1110,6 +1119,28 @@ def program_module_context(value, page):
         # /experts/ "Explore Our Research Areas") show no pill row (BugHerd #519).
         'cards': program_cards(pages),
     }
+
+
+class ProgramGridSelectionBlock(blocks.StructBlock):
+    program = blocks.PageChooserBlock(page_type='research.ProjectPage')
+    external_url = blocks.URLBlock(
+        required=False,
+        label='External card URL',
+        help_text='Optional. Overrides the card link when the grid shows multiple programs.',
+        validators=[URLValidator(schemes=['http', 'https'])],
+    )
+
+    def bulk_to_python(self, values):
+        # ListBlock uses bulk conversion for both saved pages and revisions.
+        # Older selections store the page ID directly as the list item's value.
+        return super().bulk_to_python([
+            value if isinstance(value, dict) else {'program': value}
+            for value in values
+        ])
+
+    class Meta:
+        label = 'Program'
+        label_format = '{program}'
 
 
 class ProgramGridBlock(ConditionalFieldsMixin, blocks.StructBlock, ThemeableBlock):
@@ -1145,7 +1176,7 @@ class ProgramGridBlock(ConditionalFieldsMixin, blocks.StructBlock, ThemeableBloc
     # Composable multi-program pick (BugHerd #62): two or more programs render
     # as the cards themselves, like the theme-auto grid.
     programs = blocks.ListBlock(
-        blocks.PageChooserBlock(page_type='research.ProjectPage'),
+        ProgramGridSelectionBlock(),
         required=False, default=[],
         help_text='Manual source: pick several programs to show them as cards. '
                   'One program here behaves like the single chooser above.',
@@ -1178,7 +1209,9 @@ class ProgramGridBlock(ConditionalFieldsMixin, blocks.StructBlock, ThemeableBloc
         # right top-rule colour. See program_module_context.
         resolved = program_module_context(value, context.get('page'))
         context['grid_program'] = resolved['program']
-        context['grid_cards'] = resolved['cards']
+        cards = resolved['cards']
+        urls = resolved.get('card_urls', [None] * len(cards))
+        context['grid_cards'] = [(content, pills, url) for (content, pills), url in zip(cards, urls)]
         context['grid_accent_class'] = resolved['accent_class']
         context['grid_pages'] = resolved['pages']
         return context

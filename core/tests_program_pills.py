@@ -12,7 +12,8 @@ Builds its own pages; core/tests.py is not touched.
 from datetime import timedelta
 
 from bs4 import BeautifulSoup
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from home.models import HomePage
@@ -49,6 +50,7 @@ def cards(html):
     return out
 
 
+@override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.dummy.DummyCache'}})
 class ProgramModulePillTests(TestCase):
 
     @classmethod
@@ -169,6 +171,44 @@ class ProgramModulePillTests(TestCase):
             html = render(block, raw, self.home)
             self.assertEqual(cards(html), {'Space Governance': [], 'Global AI Risks': []})
             self.assertNotIn('ds-card__pills', html)
+
+    def test_grid_external_url_overrides_both_card_links_after_save(self):
+        external_url = 'https://example.org/research?area=space&year=2026'
+        self.theme.body = [{
+            'type': 'program_grid',
+            'value': {'program_source': 'manual', 'programs': [
+                {'program': self.program.pk, 'external_url': external_url},
+                {'program': self.other_program.pk},
+            ]},
+        }]
+        revision = self.theme.save_revision()
+        theme = revision.as_object()
+        grid = theme.body[0]
+        html = grid.block.render(grid.value, context={'page': theme})
+        links = [
+            [link['href'] for link in card.select('.ds-card__title, .ds-card__cta')]
+            for card in BeautifulSoup(html, 'html.parser').select('.ds-card')
+        ]
+        self.assertEqual(links, [[external_url] * 2, [self.other_program.get_url()] * 2])
+
+    def test_grid_legacy_program_selection_is_editable(self):
+        block = ProgramGridBlock()
+        value = block.to_python({'program_source': 'manual', 'programs': [
+            {'id': 'legacy', 'type': 'item', 'value': self.program.pk},
+            self.other_program.pk,
+        ]})
+        cleaned = block.get_prep_value(block.clean(value))['programs']
+        self.assertEqual(cleaned[0]['id'], 'legacy')
+        self.assertEqual([item['value']['program'] for item in cleaned],
+                         [self.program.pk, self.other_program.pk])
+
+    def test_grid_external_url_only_accepts_web_urls(self):
+        block = ProgramGridBlock()
+        value = block.to_python({'program_source': 'manual', 'programs': [
+            {'program': self.program.pk, 'external_url': 'ftp://example.org/research'},
+        ]})
+        with self.assertRaises(ValidationError):
+            block.clean(value)
 
     def test_handpicked_program_items_have_no_pills(self):
         # The /experts/ "Explore Our Research Areas" shape (staging page 19):

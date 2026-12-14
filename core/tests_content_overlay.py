@@ -89,6 +89,16 @@ class ContentOverlayReferenceTests(SimpleTestCase):
 
         self.assertEqual(value[0]["value"]["items"][0]["value"], 34)
 
+    def test_remaps_reindexed_legacy_program_grid_selection(self):
+        value = [{
+            "id": "grid", "type": "program_grid",
+            "value": {"programs": [{"id": "selection", "type": "item", "value": 12}]},
+        }]
+
+        set_json_reference(value, "grid.programs.selection.program", 34)
+
+        self.assertEqual(value[0]["value"]["programs"][0]["value"], {"program": 34})
+
     def test_leaves_many_to_many_reference_for_relation_import(self):
         entry = {
             "stable_key": {"model": "research.projectpage"},
