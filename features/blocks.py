@@ -15,6 +15,7 @@ class FeaturedPageBlock(StructBlock):
         'annual_reports.AnnualReportPage',
         'publications.T7PublicationPage',
         'annual_reports.StrategicPlanSPAPage',
+        'annual_reports.AnnualReportSPAPage',
     ]
     page = PageChooserBlock(page_type=page_types)
     hide_publication_date = BooleanBlock(
