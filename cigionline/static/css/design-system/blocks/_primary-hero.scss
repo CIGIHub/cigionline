@@ -10,9 +10,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-24);
-  // Top padding only: the following block supplies its own 80px top padding, so
-  // dropping the hero's bottom keeps the gap to the next block at 80px (BugHerd #15).
-  padding-top: var(--space-section-y);
+  padding-block: var(--space-section-y);
   color: var(--surface-text); // breadcrumbs/text inherit the surface colour
 
   &__heading {
@@ -36,6 +34,43 @@
     &__heading {
       font-size: var(--font-size-40);
       max-width: none;
+    }
+  }
+}
+
+// A padded section on the same background already supplies the gap (BugHerd #15).
+// Match the module that supplies the padding, since a surface alone only sets colour.
+$padded-surface-content: (
+  '.ds-card-grid', '.ds-events-carousel', '.ds-experts-carousel', '.ds-experts-grid',
+  '.ds-form-section', '.ds-gallery-text', '.ds-jobs',
+  '.ds-news-grid', '.ds-primary-hero', '.ds-program-grid', '.ds-program-spotlight',
+  '.ds-programs-carousel', '.ds-reading', '.ds-resource-bento', '.ds-resource-carousel',
+  '.ds-router', '.ds-split-hero', '.ds-stats', '.ds-text-columns', '.ds-trending'
+);
+$page-background-section: ':is(.ds-surface--inherit, :not(.ds-surface):is(.ds-container, .ds-video-carousel, .ds-video-text))';
+
+.ds-surface:has(> .ds-primary-hero):has(
+  + .ds-surface > :is(#{$padded-surface-content}),
+  + .ds-banner > .ds-banner__inner,
+  + .ds-surface > .ds-container > .ds-accordion-module,
+  + .ds-container > :is(.ds-image-text, .ds-supporting),
+  + :is(.ds-video-carousel, .ds-video-text)
+) {
+  &.ds-surface--inherit:has(+ #{$page-background-section}) > .ds-primary-hero {
+    padding-block-end: 0;
+  }
+
+  @each $surface in 'light', 'dark', 'charcoal', 'red', 'green', 'teal', 'blue', 'olive', 'mauve', 'pink' {
+    $parent-surface: '.ds-surface--#{$surface}';
+
+    @if $surface == 'light' {
+      $parent-surface: ':is(#{$parent-surface}, #main-content.ds-surface--inherit, #main-content.ds-surface:not([class*="ds-surface--"]))';
+    }
+
+    &.ds-surface--#{$surface}:has(+ .ds-surface--#{$surface}) > .ds-primary-hero,
+    #{$parent-surface} > &.ds-surface--#{$surface}:has(+ #{$page-background-section}) > .ds-primary-hero,
+    #{$parent-surface} > &.ds-surface--inherit:has(+ .ds-surface--#{$surface}) > .ds-primary-hero {
+      padding-block-end: 0;
     }
   }
 }
