@@ -1,12 +1,11 @@
-{% load wagtailcore_tags wagtailimages_tags cards icons %}
+{% load wagtailimages_tags cards icons %}
 {% comment %}
   Program Spotlight — dynamic module. Renders the live research taxonomy:
   themes row (ThemePage, tree order, accents), program tablist (ThemeProgram,
   editorial order + display labels) and the selected program's panel (feature
   image, heading, description, two latest content pages with their topic pills).
-  Authored fields are the section heading + intro only; everything else is
-  queried (see ProgramSpotlightBlock.get_context). Without JS every panel is
-  visible.
+  Editors can select programs and override their destinations. An empty list
+  loads the research taxonomy automatically.
 
   Shared components consumed here: section_header (title + band eyebrows +
   explore link), slider-arrow (.ds-slider-arrow scroll control), accent-media
@@ -60,7 +59,7 @@
 
     {% if spotlight_programs %}
       <div class="ds-program-spotlight__band ds-program-spotlight__band--programs">
-        {% include "includes/section_header.html" with eyebrow=self.programs_eyebrow|default:"Research Program Topics" action_label="Explore" action_url=spotlight_programs.0.page.url action_attrs="data-ds-spotlight-explore" action_suffix=spotlight_programs.0.title action_suffix_attrs="data-ds-spotlight-explore-label" %}
+        {% include "includes/section_header.html" with eyebrow=self.programs_eyebrow|default:"Research Program Topics" action_label="Explore" action_url=spotlight_programs.0.url action_attrs="data-ds-spotlight-explore" action_suffix=spotlight_programs.0.title action_suffix_attrs="data-ds-spotlight-explore-label" %}
         <div class="ds-program-spotlight__columns">
           <div class="ds-program-spotlight__list-wrap" data-ds-spotlight-list-wrap>
             {# Mobile only: a styled dropdown trigger that toggles the program list (which becomes a popup). Hidden until JS enhances it; the tablist is the no-JS / desktop fallback. #}
@@ -78,7 +77,7 @@
                   aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
                   class="ds-program-spotlight__item {{ p.theme.accent_surface_class }}{% if forloop.first %} ds-program-spotlight__item--active{% endif %}"
                   data-ds-spotlight-tab
-                  data-ds-spotlight-url="{% pageurl p.page %}"
+                  data-ds-spotlight-url="{{ p.url|default_if_none:'' }}"
                   data-ds-spotlight-title="{{ p.title }}"
                   {% comment %}
                     Theme id drives the mobile theme filter (BugHerd #150). A
@@ -109,11 +108,11 @@
               >
                 {% if p.page.image_feature %}
                   {# The photo is a second entry point to the program page (Tim, BugHerd #417). #}
-                  <a class="ds-accent-media ds-program-spotlight__panel-media" href="{% pageurl p.page %}" aria-label="{{ p.title }}">{% image p.page.image_feature fill-1320x742 %}</a>
+                  <a class="ds-accent-media ds-program-spotlight__panel-media" href="{{ p.url|default_if_none:'' }}" aria-label="{{ p.title }}">{% image p.page.image_feature fill-1320x742 %}</a>
                 {% endif %}
                 <div class="ds-program-spotlight__panel-body">
                   {# No program pill: the heading already names the program (BugHerd #519). #}
-                  <h3 class="ds-program-spotlight__panel-heading"><a href="{% pageurl p.page %}">{{ p.title }}</a></h3>
+                  <h3 class="ds-program-spotlight__panel-heading"><a href="{{ p.url|default_if_none:'' }}">{{ p.title }}</a></h3>
                   {% if p.page.feature_subtitle %}<p class="ds-program-spotlight__panel-text">{{ p.page.feature_subtitle }}</p>{% endif %}
                 </div>
                 {% if p.content_pages %}

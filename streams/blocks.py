@@ -827,6 +827,12 @@ class SpotlightProgramBlock(blocks.StructBlock):
     """One spotlighted program, with optional hand-picked content cards."""
 
     program = blocks.PageChooserBlock(page_type='research.ProjectPage')
+    external_url = blocks.URLBlock(
+        required=False,
+        label='External program URL',
+        help_text='Optional. Overrides the Explore link and the program panel links.',
+        validators=[URLValidator(schemes=['http', 'https'])],
+    )
     content_pages = blocks.ListBlock(
         blocks.PageChooserBlock(),
         required=False,
@@ -872,7 +878,7 @@ class ProgramSpotlightBlock(blocks.StructBlock, ThemeableBlock):
     )
 
     @staticmethod
-    def _spotlight_entry(program, theme, title, content_pages=None):
+    def _spotlight_entry(program, theme, title, content_pages=None, *, request=None, external_url=None):
         """One program panel's context (theme, display title, cards).
         Cards show each item's own topic pills, like every other content card — the
         panel already names the program, so a program pill would only repeat it
@@ -891,6 +897,7 @@ class ProgramSpotlightBlock(blocks.StructBlock, ThemeableBlock):
             'theme': theme,
             'title': title,
             'page': program,
+            'url': external_url or program.get_url(request=request),
             'content_pages': cards,
             'cards': program_cards(cards),
         }
@@ -900,6 +907,7 @@ class ProgramSpotlightBlock(blocks.StructBlock, ThemeableBlock):
         from research.models import ThemePage
 
         context = super().get_context(value, parent_context)
+        request = context.get('request')
         themes = ThemePage.objects.live().filter(archive=0).order_by('path')
 
         selected = value.get('programs')
@@ -917,7 +925,10 @@ class ProgramSpotlightBlock(blocks.StructBlock, ThemeableBlock):
                 membership = program.theme_memberships.select_related('theme').first()
                 theme = membership.theme if membership else None
                 title = membership.display_title if membership else program.title
-                programs.append(self._spotlight_entry(program, theme, title, entry.get('content_pages')))
+                programs.append(self._spotlight_entry(
+                    program, theme, title, entry.get('content_pages'),
+                    request=request, external_url=entry.get('external_url'),
+                ))
         else:
             # Auto: all live programs under each live theme, in taxonomy order.
             for theme in themes:
@@ -926,7 +937,9 @@ class ProgramSpotlightBlock(blocks.StructBlock, ThemeableBlock):
                     if (not program.live or program.archive == 1
                             or program.exclude_from_search):
                         continue
-                    programs.append(self._spotlight_entry(program, theme, row.display_title))
+                    programs.append(self._spotlight_entry(
+                        program, theme, row.display_title, request=request,
+                    ))
 
         context['spotlight_themes'] = themes
         context['spotlight_programs'] = programs

@@ -230,6 +230,23 @@ class ProgramModulePillTests(TestCase):
 
     # -- Program Spotlight ----------------------------------------------------
 
+    def test_manual_spotlight_external_url_controls_program_links(self):
+        external_url = 'https://example.org/program?area=space&year=2026'
+        html = render(ProgramSpotlightBlock(), {'programs': [
+            {'program': self.program.pk, 'external_url': external_url},
+            {'program': self.other_program.pk},
+        ]}, self.home)
+        soup = BeautifulSoup(html, 'html.parser')
+        expected = [external_url, self.other_program.get_url()]
+
+        self.assertEqual(soup.select_one('[data-ds-spotlight-explore]')['href'], external_url)
+        self.assertEqual([tab['data-ds-spotlight-url'] for tab in soup.select('[data-ds-spotlight-tab]')],
+                         expected)
+        self.assertEqual([link['href'] for link in soup.select('.ds-program-spotlight__panel-heading a')],
+                         expected)
+        self.assertEqual(soup.select_one('.ds-program-spotlight__cards .ds-card__title')['href'],
+                         self.tagged.get_url())
+
     def test_spotlight_entry_has_no_program_pill(self):
         context = ProgramSpotlightBlock().get_context(
             ProgramSpotlightBlock().to_python({}), {'page': self.home})
