@@ -68,10 +68,10 @@
     {% endif %}
   {% endfor %}
 
-  {% if self.members.count %}
+  {% if self.members.count or program_contact_url %}
     <div class="ds-surface ds-surface--light">
       <div class="ds-experts-grid ds-container">
-        {% include "includes/module_title.html" with heading="Team Members" %}
+        {% include "includes/module_title.html" with wide_lead=True heading="Team Members" cta_url=program_contact_url cta_label="Get Involved/Collaborate with us" %}
         <div class="ds-experts-grid__grid">
           {% for member in self.members.all %}
             {% if member.member.live %}

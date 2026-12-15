@@ -63,6 +63,34 @@ class ProjectPageTests(WagtailPageTestCase):
         )
 
 
+class ProgramContactTests(WagtailPageTestCase):
+    def test_program_uses_its_theme_alias(self):
+        home = HomePage.objects.get()
+        Site.objects.update_or_create(
+            hostname='localhost', port=80,
+            defaults={'root_page': home, 'is_default_site': True},
+        )
+        theme = home.add_child(instance=ThemePage(title='Program theme'))
+        program = home.add_child(instance=ProjectPage(
+            title='Test program', publishing_date=timezone.now(),
+        ))
+
+        form_class = ThemePage.get_edit_handler().get_form_class()
+        email_field = form_class.base_fields['program_contact_email']
+        self.assertFalse(email_field.required)
+
+        self.assertNotContains(self.client.get(program.url), 'Get Involved/Collaborate with us')
+        ThemeProgram.objects.create(theme=theme, program=program)
+        self.assertNotContains(self.client.get(program.url), 'Get Involved/Collaborate with us')
+
+        theme.program_contact_email = 'program+team@example.com'
+        theme.save(update_fields=['program_contact_email'])
+        response = self.client.get(program.url)
+        self.assertContains(response, 'Team Members')
+        self.assertContains(response, 'Get Involved/Collaborate with us', count=1)
+        self.assertContains(response, 'href="mailto:program+team@example.com"', count=1)
+
+
 class OGBVProjectPageTests(WagtailPageTestCase):
     @classmethod
     def setUpTestData(cls):
@@ -123,6 +151,16 @@ class OGBVProjectPageTests(WagtailPageTestCase):
         self.assertContains(response, f'href="{self.person.url}" class="person-photo"', count=2)
         self.assertContains(response, 'id="project-search-table"')
         self.assertNotContains(response, 'background-image:url')
+
+    def test_team_members_includes_theme_alias(self):
+        program_theme = self.home.add_child(instance=ThemePage(
+            title='Program theme', program_contact_email='program@example.com',
+        ))
+        ThemeProgram.objects.create(theme=program_theme, program=self.project)
+
+        response = self.client.get(self.project.url)
+        self.assertContains(response, 'Team Members')
+        self.assertContains(response, 'href="mailto:program@example.com"', count=1)
 
     def test_featured_pages_without_images_render(self):
         featured = self.home.add_child(instance=ProjectPage(

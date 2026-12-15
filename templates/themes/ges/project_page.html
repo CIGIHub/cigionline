@@ -87,7 +87,7 @@
 
   {% include "includes/body.html" with body=self.body heading="About" %}
 
-  {% if self.members.all %}
+  {% if self.members.all or program_contact_url %}
     <section class="persons-list-block">
       <div class="container">
         <div class="row d-block">
@@ -118,6 +118,11 @@
                 </li>
               {% endfor %}
             </ul>
+            {% if program_contact_url %}
+              <a class="ds-button ds-button--outline ds-button--on-light" href="{{ program_contact_url }}">
+                <span class="ds-button__label">Get Involved/Collaborate with us</span>
+              </a>
+            {% endif %}
           </div>
         </div>
       </div>

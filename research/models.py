@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 from core.models import (
     ArchiveablePageAbstract,
     BasicPageAbstract,
@@ -428,6 +430,9 @@ class ProjectPage(
         crumbs = [{'title': 'Home', 'url': '/'}]
         if membership:
             crumbs.append({'title': membership.theme.title, 'url': _rel_url(membership.theme)})
+            if membership.theme.live and membership.theme.program_contact_email:
+                email = quote(membership.theme.program_contact_email, safe='@+')
+                context['program_contact_url'] = f'mailto:{email}'
         context['hero_crumbs'] = crumbs
         return context
 
@@ -729,6 +734,11 @@ class ThemePage(
         related_name='+',
         help_text='The expert who directs this theme. They appear first in its programs\' automatic expert listings.',
     )
+    program_contact_email = models.EmailField(
+        blank=True,
+        verbose_name='Program contact email',
+        help_text='Enter a public email alias for the Team Members section on this theme’s program pages.',
+    )
     # Module-composed landing page (theme_page.html: hero + body). Same DS module
     # set as the homepage — themes are the same species of composed landing page —
     # minus the hero blocks (the theme hero is dev-owned; an authored hero would
@@ -794,6 +804,7 @@ class ThemePage(
         FieldPanel('description'),
         FieldPanel('accent'),
         FieldPanel('director'),
+        FieldPanel('program_contact_email'),
         # Hero background image (BugHerd #61): with an image the page renders
         # the shared alt hero (image + breadcrumb + title + description);
         # without one it falls back to the accent-surface content hero.
