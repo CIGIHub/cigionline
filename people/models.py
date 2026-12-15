@@ -2,6 +2,7 @@ from bs4 import BeautifulSoup
 from core.models import (
     ArchiveablePageAbstract,
     BasicPageAbstract,
+    ContentPageForm,
     SearchablePageAbstract,
     ThemeablePageAbstract,
 )
@@ -128,6 +129,8 @@ class PersonPage(
     ThemeablePageAbstract,
 ):
     """View person page"""
+
+    base_form_class = ContentPageForm
 
     class ExternalPublicationTypes(models.TextChoices):
         GENERIC = 'Generic'

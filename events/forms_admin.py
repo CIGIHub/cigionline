@@ -2,10 +2,10 @@ from django import forms
 from django.apps import apps
 from django.contrib.auth.hashers import make_password
 from django.utils.translation import gettext_lazy as _
-from wagtail.admin.forms import WagtailAdminPageForm
+from core.models import ContentPageForm
 
 
-class EventPageAdminForm(WagtailAdminPageForm):
+class EventPageAdminForm(ContentPageForm):
     registration_report_password = forms.CharField(
         label=_("Registration report password"),
         required=False,

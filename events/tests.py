@@ -76,6 +76,21 @@ class EventCalendarTemplateTests(SimpleTestCase):
         self.assertIn("/events/feed.ics?id=123", html)
 
 
+class EventPageAdminTopicTests(TestCase):
+    def test_topic_choices_exclude_archived_topics(self):
+        from research.models import TopicPage
+        from wagtail.models import Site
+
+        root = Site.objects.get(is_default_site=True).root_page
+        active = root.add_child(instance=TopicPage(title="Active topic", slug="active-topic"))
+        archived = root.add_child(instance=TopicPage(title="Archived topic", slug="archived-topic", archive=1))
+        form = EventPage.get_edit_handler().get_form_class()(instance=EventPage())
+
+        self.assertIn(active, form.fields["topics"].queryset)
+        self.assertNotIn(archived, form.fields["topics"].queryset)
+        self.assertIn("registration_report_password", form.fields)
+
+
 class EventCalendarLinkTests(TestCase):
     def make_event(self, **kwargs):
         from wagtail.models import Site

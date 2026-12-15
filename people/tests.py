@@ -1,10 +1,24 @@
 from core.models import BasicPage
 from django.contrib.auth.models import User
+from django.test import TestCase
 from home.models import HomePage, Think7HomePage
+from research.models import TopicPage
+from wagtail.models import Site
 from wagtail.test.utils import WagtailPageTestCase
 from wagtail.test.utils.form_data import nested_form_data
 
 from .models import PeoplePage, PersonListPage, PersonPage
+
+
+class PersonPageAdminTopicTests(TestCase):
+    def test_topic_choices_exclude_archived_topics(self):
+        root = Site.objects.get(is_default_site=True).root_page
+        active = root.add_child(instance=TopicPage(title="Active topic", slug="active-topic"))
+        archived = root.add_child(instance=TopicPage(title="Archived topic", slug="archived-topic", archive=1))
+        form = PersonPage.get_edit_handler().get_form_class()(instance=PersonPage())
+
+        self.assertIn(active, form.fields["topics"].queryset)
+        self.assertNotIn(archived, form.fields["topics"].queryset)
 
 
 class PeoplePageTests(WagtailPageTestCase):
