@@ -1032,8 +1032,18 @@ def person_hero_data(page, simple=False):
     """Expert Bio hero — headshot beside eyebrow(programs) + name + role + bio.
     Reuses the expert_data superset (programs + share_links are hero-only)."""
     from core.cards import expert_data
-    from core.templatetags.core_tags import formerize_position
     page = page.specific
+    if page.archive:
+        role = page.position.strip()
+        if role and not role.lower().startswith('former '):
+            role = f'Former {role}'
+        return {
+            'layout': 'expert',
+            'simple': simple,
+            'name': page.title,
+            'role': role,
+        }
+
     data = expert_data(page)
     data['layout'] = 'expert'
     data['simple'] = simple
@@ -1049,16 +1059,6 @@ def person_hero_data(page, simple=False):
         {'platform': platform, 'url': url}
         for platform, url in (data.get('share_links') or {}).items() if url
     ]
-    # Archived profile: no bio, and the role reads as a former one (Jennifer,
-    # BugHerd #478). The site already follows this rule everywhere else — the
-    # page's own meta description (people/person_page.html) and the byline's
-    # author block (includes/about_the_author.html) both swap the bio for
-    # "Former <position>". The hero was the last place still showing the bio.
-    if getattr(page, 'archive', 0):
-        data['bio'] = ''
-        if data.get('role'):
-            data['role'] = formerize_position(data['role'])
-
     # Expert hero section toggles (HeroExpertTogglesAbstract).
     if not getattr(page, 'show_hero_breadcrumb', True):
         data['breadcrumb'] = []

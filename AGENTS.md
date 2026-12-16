@@ -23,3 +23,15 @@
 Keep changes scoped, follow existing project patterns, and run the narrowest
 relevant tests. Never treat Git ancestry alone as proof that a production
 change survived the redesign snapshot import.
+
+## Local Django tests
+
+- Start with the affected test method or class and reuse the fast database.
+  For example, run `venv/bin/python manage.py test people.tests.PersonPageProfileRailTests --keepdb`.
+- If a reused database has a stale schema, rerun the same label once with
+  `--noinput` in place of `--keepdb`. With local development settings, this
+  recreates the disposable `test_cigionline_fast` database from the current
+  models and removes it after the run. Use `--keepdb` again for subsequent runs.
+- Set `TEST_MIGRATIONS=1` when the change involves the migration graph or
+  migration data. Provide feature-specific reference data in test setup or
+  fixtures so ordinary tests can run with migrations disabled.

@@ -441,7 +441,8 @@ class PersonPage(
             'card_type': 'resource-visual',
             'author': self,
             'author_extra_ids': extra_ids,
-            'heading': 'More From This Expert',
+            'heading': 'Authored Content' if self.archive else 'More From This Expert',
+            'min_filter_results': 1 if self.archive else None,
             'facets': ['topic', 'type', 'year'],
             'topic_label': 'Tags',
             'show_filters': True,
@@ -461,10 +462,15 @@ class PersonPage(
             context['main_accent_scheme'] = 'green'
             context['subscribe_scheme'] = 'green'
 
+        from core.faceted_listing import _unaccent_name, build_listing_context
+
+        has_authored = self.content_pages_as_author.filter(
+            content_page__live=True).exists()
+        if has_authored or (self.archive and self.additional_authored_pages):
+            context.update(build_listing_context(
+                request, self._from_this_expert_value(), page=self))
         if self.archive:
             return context
-
-        from core.faceted_listing import _unaccent_name, build_listing_context
 
         # Expert single sections (Leadership Bio Template
         # composition — every section hides cleanly without data):
@@ -482,9 +488,6 @@ class PersonPage(
         ]
         context['select_feature'] = curated[0] if curated else None
         context['select_compacts'] = curated[1:]
-        # The From This Expert listing below still keys off authorship.
-        has_authored = self.content_pages_as_author.filter(
-            content_page__live=True).exists()
         # Include-config dicts for the reused module templates (their `self`).
         context['news_cfg'] = {
             'surface': 'light', 'accent': 'red', 'heading': 'In the News',
@@ -536,11 +539,6 @@ class PersonPage(
             .prefetch_related('derived_topics__program_theme')
             .order_by(*_unaccent_name())[:12]
         )
-        # From This Expert — the faceted listing replaces the legacy React
-        # expert-search-table. Only when there is anything to list.
-        if has_authored:
-            context.update(build_listing_context(
-                request, self._from_this_expert_value(), page=self))
         return context
 
     def additional_authored_pages_json(self):

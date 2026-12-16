@@ -1226,8 +1226,9 @@ def build_listing_context(request, value, page=None, lazy=False, tab_slug=None):
     # Only when nothing is applied — an over-filtered result keeps its filters so
     # the reader can clear them. Counted here (a cheap COUNT) rather than off the
     # paginator, so a lazy tab panel agrees with its own results.
+    min_filter_results = value.get('min_filter_results') or FILTERS_MIN_RESULTS
     if (show_filters and card_type != 'publication' and not has_filters
-            and qs.count() < FILTERS_MIN_RESULTS):
+            and qs.count() < min_filter_results):
         show_filters = False
 
     base = {

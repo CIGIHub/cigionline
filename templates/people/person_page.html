@@ -155,17 +155,15 @@
       {% if select_feature %}
         {% include_with_self "streams/resource_bento_block.html" bento_cfg feature=select_feature compact_cards=select_compacts %}
       {% endif %}
+    {% endif %}
 
-      {# --- From This Expert: faceted listing (router context built in #}
-      {# get_context; replaces the legacy React expert-search-table) #}
-      {% if router_prefix %}
-        {% include "streams/faceted_listing_block.html" %}
-      {% endif %}
+    {% if router_prefix %}
+      {% include "streams/faceted_listing_block.html" %}
+    {% endif %}
 
-      {# --- Tail rail: other experts (Leadership Bio Template) #}
-      {% if tail_experts %}
-        {% include_with_self "streams/experts_carousel_block.html" experts_cfg experts=tail_experts %}
-      {% endif %}
+    {# --- Tail rail: other experts (Leadership Bio Template) #}
+    {% if tail_experts %}
+      {% include_with_self "streams/experts_carousel_block.html" experts_cfg experts=tail_experts %}
     {% endif %}
   </article>
 {% endblock content %}

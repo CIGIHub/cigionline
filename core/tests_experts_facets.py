@@ -11,7 +11,7 @@ from people.models import PeoplePage, PersonListPage, PersonPage, PersonType
 from research.models import ThemePage, TopicPage
 from streams.blocks import FacetedListingBlock
 
-from .faceted_listing import _topics_in, build_listing_context
+from .faceted_listing import PERSON_TYPE_IDS, _topics_in, build_listing_context
 from .heroes import person_hero_data
 
 
@@ -70,7 +70,16 @@ class ExpertsThemeTopicFacetTests(TestCase):
         cls.draft = topic('Unpublished Topic', live=False)
         cls.trade = topic('Trade', cls.security)
 
-        cls.senior = PersonType.objects.get(name='Senior Fellow')
+        for key, name in (
+            ('expert', 'Expert'),
+            ('staff', 'Staff'),
+            ('research_director', 'Research Director'),
+            ('distinguished_fellow', 'Distinguished Fellow'),
+            ('senior_fellow', 'Senior Fellow'),
+            ('fellow', 'Fellow'),
+        ):
+            PersonType.objects.get_or_create(pk=PERSON_TYPE_IDS[key], defaults={'name': name})
+        cls.senior = PersonType.objects.get(pk=PERSON_TYPE_IDS['senior_fellow'])
         tags = [
             [cls.ai_topic], [cls.ai_topic], [cls.ai_topic], [cls.ai_topic],   # e00-e03
             [cls.quantum], [cls.quantum],                                     # e04-e05
@@ -346,8 +355,7 @@ class ExpertsThemeTopicFacetTests(TestCase):
 
 
 class OtherPeopleListingsUnchangedTests(TestCase):
-    """#521 changes the experts listing only: the person and staff listings'
-    theme facet keeps the `topic` key and the Topic label (BugHerd #365/#440)."""
+    """Staff and DPH fellow listings use different sources for their themes."""
 
     @staticmethod
     def listing(**value):
@@ -364,12 +372,17 @@ class OtherPeopleListingsUnchangedTests(TestCase):
             title='AI topic', slug='ai-topic', program_theme=cls.ai))
         cls.data_topic = home.add_child(instance=TopicPage(
             title='Data topic', slug='data-topic', program_theme=cls.data))
+        dph_fellow, _ = PersonType.objects.get_or_create(
+            pk=PERSON_TYPE_IDS['dph_fellow'], defaults={'name': 'Digital Policy Hub Fellow'})
+        staff, _ = PersonType.objects.get_or_create(
+            pk=PERSON_TYPE_IDS['staff'], defaults={'name': 'Staff'})
         for i in range(12):
-            for kind in ('Digital Policy Hub Fellow', 'Staff'):
+            for person_type in (dph_fellow, staff):
+                kind = person_type.name
                 person = cls.people.add_child(instance=PersonPage(
                     title='%s %d' % (kind, i), slug='%s-%d' % (kind.lower().replace(' ', '-'), i),
                     last_name='M%d' % i))
-                person.person_types.set([PersonType.objects.get(name=kind)])
+                person.person_types.set([person_type])
                 person.save()
                 person.derived_topics.set([cls.ai_topic if i % 2 else cls.data_topic])
 
@@ -377,16 +390,13 @@ class OtherPeopleListingsUnchangedTests(TestCase):
         request = RequestFactory().get('/', {'p-%s' % k: v for k, v in params.items()})
         return build_listing_context(request, value)
 
-    def test_dph_fellow_listing_keeps_topic_as_themes(self):
+    def test_dph_fellow_listing_ignores_derived_topics_without_working_papers(self):
         value = self.listing(card_type='person', person_type='', facets=['topic', 'type'],
                              prefix='p')
         context = self.ctx(value)
-        self.assertEqual([(f['key'], f['label']) for f in context['router_facets']],
-                         [('topic', 'Topic')])
-        self.assertEqual([o['value'] for o in context['router_facets'][0]['options']],
-                         [self.ai.pk, self.data.pk])
-        # `p-topic` is still a theme id here.
-        self.assertEqual(self.ctx(value, topic=self.ai.pk)['router_total'], 6)
+        self.assertNotIn('topic', [facet['key'] for facet in context['router_facets']])
+        self.assertEqual(context['router_total'], 12)
+        self.assertEqual(self.ctx(value, topic=self.ai.pk)['router_total'], 0)
         self.assertEqual(self.ctx(value, topic=self.ai_topic.pk)['router_total'], 0)
 
     def test_staff_listing_keeps_topic_as_themes(self):

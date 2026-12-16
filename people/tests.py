@@ -137,6 +137,10 @@ class PersonPageProfileRailTests(WagtailPageTestCase):
         cls.people = home.add_child(instance=PeoplePage(title='People', slug='people'))
         cls.image = get_image_model().objects.create(
             title='Media photo', file=get_test_image_file(filename='media.png'))
+        cls.publications = home.add_child(instance=PublicationListPage(
+            title='Publications', slug='publications'))
+        cls.publication_type = cls.publications.add_child(instance=PublicationTypePage(
+            title='Policy Brief', slug='policy-brief'))
 
     def make_person(self, slug, types, image_media=None, bio=True, **kwargs):
         person = PersonPage(
@@ -165,8 +169,65 @@ class PersonPageProfileRailTests(WagtailPageTestCase):
         self.assertContains(response, '<h2 class="ds-reading__aside-heading">Downloads</h2>', html=False)
 
     def test_expert_with_media_photo_shows_download(self):
-        person = self.make_person('expert-person', ['Expert'], self.image)
-        self.assertContains(self.get(person), 'High Resolution Photo')
+        person = self.make_person(
+            'expert-person', ['Expert'], self.image, image_square=self.image)
+        response = self.get(person)
+        self.assertContains(response, 'ds-hero__headshot')
+        self.assertContains(response, 'High Resolution Photo')
+
+    def test_archived_profile_has_minimal_hero_and_filterable_authored_content(self):
+        person = self.make_person(
+            'archived-expert', ['Expert'], self.image,
+            archive=PersonPage.ArchiveStatus.ARCHIVED,
+            image_square=self.image, position='Senior Fellow',
+            linkedin_url='https://www.linkedin.com/in/archived-expert/',
+        )
+        for year in (2024, 2025):
+            publication = self.publications.add_child(instance=PublicationPage(
+                title=f'An authored publication from {year}',
+                slug=f'publication-{year}',
+                publishing_date=f'{year}-10-01T12:00:00Z',
+                publication_type=self.publication_type,
+            ))
+            ContentPageAuthor.objects.create(content_page=publication, author=person)
+
+        response = self.get(person)
+        hero = (
+            response.content.decode().split('<header class="ds-hero', 1)[1]
+            .split('</header>', 1)[0]
+        )
+        self.assertIn('<h1 class="ds-hero__title">Archived Expert</h1>', hero)
+        self.assertIn('<p class="ds-hero__role">Former Senior Fellow</p>', hero)
+        for element in ('headshot', 'breadcrumbs', 'ds-hero__bio', 'taglist', 'ds-hero__share'):
+            self.assertNotIn(element, hero)
+        self.assertNotContains(response, 'High Resolution Photo')
+        self.assertContains(response, 'name="fte-year"')
+        self.assertContains(response, 'An authored publication from 2024')
+        self.assertContains(response, 'An authored publication from 2025')
+
+        for headers in ({}, {'HTTP_X_REQUESTED_WITH': 'XMLHttpRequest'}):
+            with self.subTest(headers=headers):
+                filtered = self.client.get(person.url, {'router': 'fte', 'fte-year': '2024'}, **headers)
+                self.assertContains(filtered, 'An authored publication from 2024')
+                self.assertNotContains(filtered, 'An authored publication from 2025')
+
+    def test_archived_profile_can_list_manually_associated_work_without_a_position(self):
+        publication = self.publications.add_child(instance=PublicationPage(
+            title='A manually associated publication', slug='associated-publication',
+            publishing_date='2025-10-01T12:00:00Z',
+            publication_type=self.publication_type,
+        ))
+        person = self.make_person(
+            'archived-contributor', ['External profile'],
+            archive=PersonPage.ArchiveStatus.ARCHIVED,
+            additional_authored_pages=[('page', publication)],
+        )
+
+        response = self.get(person)
+
+        self.assertNotContains(response, 'ds-hero__role')
+        self.assertContains(response, 'A manually associated publication')
+        self.assertContains(response, 'name="fte-year"')
 
     def test_no_media_photo_shows_no_download(self):
         person = self.make_person('no-photo', ['Expert'])
