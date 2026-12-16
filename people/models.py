@@ -441,7 +441,7 @@ class PersonPage(
             'card_type': 'resource-visual',
             'author': self,
             'author_extra_ids': extra_ids,
-            'heading': 'Authored Content' if self.archive else 'More From This Expert',
+            'heading': 'From this Expert' if self.archive else 'More From This Expert',
             'min_filter_results': 1 if self.archive else None,
             'facets': ['topic', 'type', 'year'],
             'topic_label': 'Tags',
