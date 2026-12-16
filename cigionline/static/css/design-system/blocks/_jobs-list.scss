@@ -55,6 +55,7 @@
   &__desc {
     @include paragraph-2;
     color: var(--surface-text);
+    align-self: center;
 
     p { margin: 0 0 var(--space-8); &:last-child { margin-bottom: 0; } }
   }
