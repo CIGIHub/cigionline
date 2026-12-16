@@ -44,6 +44,15 @@
     flex-direction: column;
   }
 
+  &__title--intro-below {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+
+    .ds-card-grid__aside {
+      max-width: var(--width-410);
+    }
+  }
+
   &__intro {
     @include paragraph-1;
     color: var(--surface-text);

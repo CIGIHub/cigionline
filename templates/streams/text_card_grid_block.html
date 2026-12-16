@@ -8,7 +8,7 @@
 <div class="ds-surface ds-surface--{{ self.surface }} ds-surface--accent-{{ self.accent }}">
   <div class="ds-card-grid ds-card-grid--cols-{{ self.columns }} ds-container">
     {% if self.heading or self.intro or self.buttons %}
-      <div class="ds-card-grid__title">
+      <div class="ds-card-grid__title{% if self.intro_position == 'below' %} ds-card-grid__title--intro-below{% endif %}">
         {# Inner span carries the top rule so it hugs the title text (BugHerd #82). #}
         {% if self.heading %}<h2 class="ds-card-grid__heading"><span class="ds-card-grid__heading-text">{{ self.heading }}</span></h2>{% endif %}
         {% comment %}

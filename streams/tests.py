@@ -40,6 +40,7 @@ from .blocks import (
     ResourceCarouselBlock,
     SplitHeroBlock,
     TextBorderBlock,
+    TextCardGridBlock,
     TooltipBlock,
     TweetBlock,
 )
@@ -81,6 +82,29 @@ class AccordionBlockTests(SimpleTestCase):
 
     def test_rich_text_supports_images(self):
         self.assertIn('image', AccordionBlock().child_blocks['text'].features)
+
+
+class TextCardGridBlockTests(SimpleTestCase):
+    def test_existing_block_defaults_to_intro_beside_heading(self):
+        block = TextCardGridBlock()
+        value = block.to_python({'heading': 'Section heading', 'intro': '<p>Intro copy</p>'})
+
+        self.assertEqual(value['intro_position'], 'beside')
+        self.assertIn('class="ds-card-grid__title"', block.render(value))
+
+    def test_intro_below_heading_uses_stacked_layout(self):
+        block = TextCardGridBlock()
+        value = block.to_python({
+            'heading': 'Section heading',
+            'intro': '<p>Intro copy</p>',
+            'intro_position': 'below',
+            'buttons': [{'label': 'Read more', 'link_url': '/more/'}],
+        })
+
+        html = block.render(value)
+        self.assertIn('ds-card-grid__title--intro-below', html)
+        self.assertLess(html.index('Section heading'), html.index('Intro copy'))
+        self.assertLess(html.index('Intro copy'), html.index('Read more'))
 
 
 class SplitHeroBlockTests(SimpleTestCase):

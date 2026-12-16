@@ -633,6 +633,10 @@ class TextCardGridBlock(SurfaceMixin, ThemeableBlock):
         features=['bold', 'italic', 'link'],
         required=False,
     )
+    intro_position = blocks.ChoiceBlock(
+        choices=[('beside', 'Right of heading'), ('below', 'Below heading')],
+        default='beside',
+    )
     columns = blocks.ChoiceBlock(
         choices=[('2', '2 per row'), ('3', '3 per row'), ('4', '4 per row')],
         default='3',
