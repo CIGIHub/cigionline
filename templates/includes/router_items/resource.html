@@ -3,7 +3,9 @@
   <div class="ds-card__body">
     {% include "includes/card/_pills.html" with pills=item.topics.all|topic_pills:item %}
     <a class="ds-card__title" href="{% pageurl item %}">{{ item|display_title }}</a>
-    {% if item.search_highlights %}
+    {% if item.search_archived_person %}
+      {% if item.search_archived_person_summary %}<p class="ds-card__excerpt">{{ item.search_archived_person_summary }}</p>{% endif %}
+    {% elif item.search_highlights %}
       {% comment %}ES highlight fragments — indexed body text with the matched terms wrapped in <em> (styled as the highlight), so they render unescaped.{% endcomment %}
       <p class="ds-card__excerpt ds-search-card__snippet">&hellip;{% for fragment in item.search_highlights %}{{ fragment|safe }}&hellip;{% endfor %}</p>
     {% else %}

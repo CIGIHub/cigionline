@@ -75,6 +75,7 @@ def search(request):
     progressive enhancement: an AJAX request (router.js) gets just the results
     partial; with no JS the GET form full-reloads."""
     from django.core.paginator import Paginator
+    from people.models import PersonPage
     from research.models import TopicPage
     from core.models import ContentPage
     from core.routers import is_ajax, router_partial_response
@@ -117,6 +118,16 @@ def search(request):
     items = []
     for p in page.object_list:
         item = p.specific
+        items.append(item)
+        if isinstance(item, PersonPage) and item.archive:
+            item.search_archived_person = True
+            position = item.position.strip()
+            if position.lower().startswith('former '):
+                position = position[len('former '):].lstrip()
+            if position:
+                item.search_archived_person_summary = f'{item.title} is a former {position}'
+            continue
+
         fragments, total = [], 0
         for fragment in getattr(p, '_highlights', None) or []:
             if fragments and total + len(fragment) > 350:
@@ -124,7 +135,6 @@ def search(request):
             fragments.append(fragment)
             total += len(fragment)
         item.search_highlights = fragments
-        items.append(item)
 
     params = get.copy()
     params.pop('page', None)
