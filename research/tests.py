@@ -71,6 +71,7 @@ class ProjectPageTests(WagtailPageTestCase):
         program = home.add_child(instance=ProjectPage(
             title='GES program', theme=Theme.objects.create(name='GES'),
             publishing_date=timezone.now(), featured_pages_format='medium_only',
+            subtitle='<p>GES program subtitle</p>',
         ))
         article_type = home.add_child(instance=ArticleTypePage(title='Featured articles'))
         for index in range(4):
@@ -83,6 +84,7 @@ class ProjectPageTests(WagtailPageTestCase):
             )
 
         response = self.client.get(program.url)
+        self.assertContains(response, '<h2><p>GES program subtitle</p></h2>', html=True)
         self.assertContains(response, 'class="row featured-medium"')
         self.assertContains(response, 'class="feature-content feature-content-medium"', count=3)
         self.assertNotContains(response, 'Featured page 3')
