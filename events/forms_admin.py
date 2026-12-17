@@ -25,6 +25,23 @@ class EventPageAdminForm(WagtailAdminPageForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        if "event_type" in self.fields:
+            event_types = self.instance.EventTypes
+            field = self.fields["event_type"]
+            choices = {
+                event_types.COMMUNITY_EVENT: event_types.COMMUNITY_EVENT.label,
+                event_types.CONFERENCE: event_types.CONFERENCE.label,
+                event_types.SIGNATURE_LECTURE: event_types.SIGNATURE_LECTURE.label,
+                event_types.PANEL_DISCUSSION: event_types.PANEL_DISCUSSION.label,
+                event_types.WORKSHOP: event_types.WORKSHOP.label,
+                event_types.ROUNDTABLE: _("Roundtable"),
+                event_types.LAUNCH_EVENT: event_types.LAUNCH_EVENT.label,
+            }
+            current_type = self.instance.event_type
+            if current_type in event_types.values and current_type not in choices:
+                choices = {current_type: _("Keep existing type"), **choices}
+            field.choices = [("", "---------"), *choices.items()]
+
         if "show_hero_banner" in self.fields:
             self.fields["show_hero_banner"].help_text = _(
                 "To show a banner on the public event page, select a Banner Image at least "

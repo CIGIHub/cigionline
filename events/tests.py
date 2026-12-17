@@ -3,6 +3,7 @@ import importlib
 from datetime import datetime, timedelta, timezone as datetime_timezone
 from urllib.parse import parse_qs, urlparse
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.db.migrations.loader import MigrationLoader
 from django.template.loader import render_to_string
@@ -28,6 +29,50 @@ def test_owner():
         defaults={"email": "events-test-owner@example.com"},
     )
     return user
+
+
+class EventPageTypeChoicesTests(TestCase):
+    def test_new_event_offers_only_current_types(self):
+        form = EventPage.get_edit_handler().get_form_class()()
+        field = form.fields["event_type"]
+
+        self.assertEqual(list(field.choices)[1:], [
+            ("community_event", "Community Event"),
+            ("conference", "Conference"),
+            ("signature_lecture", "Lecture"),
+            ("panel_discussion", "Panel Discussion"),
+            ("workshop", "Workshop"),
+            ("roundtable", "Roundtable"),
+            ("launch_event", "Launch Event"),
+        ])
+        with self.assertRaises(ValidationError):
+            field.clean("cinema_series")
+
+    def test_existing_event_can_keep_its_retired_type(self):
+        event = EventPage(event_type=EventPage.EventTypes.CINEMA_SERIES)
+        form = EventPage.get_edit_handler().get_form_class()(instance=event)
+        field = form.fields["event_type"]
+
+        self.assertInHTML(
+            '<option value="cinema_series" selected>Keep existing type</option>',
+            str(form["event_type"]),
+        )
+        self.assertEqual(field.clean("cinema_series"), "cinema_series")
+        self.assertEqual(field.clean("signature_lecture"), "signature_lecture")
+        self.assertEqual(event.get_event_type_display(), "Cinema Series")
+        with self.assertRaises(ValidationError):
+            field.clean("internal_event")
+
+    def test_signature_lecture_uses_the_new_label_with_the_existing_value(self):
+        event = EventPage(event_type="signature_lecture")
+        form = EventPage.get_edit_handler().get_form_class()(instance=event)
+
+        self.assertInHTML(
+            '<option value="signature_lecture" selected>Lecture</option>',
+            str(form["event_type"]),
+        )
+        self.assertEqual(event.get_event_type_display(), "Lecture")
+        self.assertEqual(event.contentsubtype, "Lecture")
 
 
 class EventCalendarTemplateTests(SimpleTestCase):

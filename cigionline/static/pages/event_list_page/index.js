@@ -123,12 +123,12 @@ rootSearch.render(
         ],
       },
       {
-        name: 'Signature Lecture',
+        name: 'Lecture',
         aggregationField: 'contentsubtypes',
         params: [
           {
             name: 'contentsubtype',
-            value: 'Signature Lecture',
+            value: 'Lecture',
           },
         ],
       },

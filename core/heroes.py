@@ -686,7 +686,7 @@ def publication_book_hero_data(page, simple=False):
 
 
 def _event_type_line(page):
-    """"Public Event: Signature Lecture (Hybrid)" — the registration hero's
+    """"Public Event: Lecture (Hybrid)" — the registration hero's
     single meta line (Event Form 1705:20340). Each part is optional."""
     access = page.get_event_access_display() if page.event_access is not None else ''
     kind = page.get_event_type_display() if getattr(page, 'event_type', '') else ''
