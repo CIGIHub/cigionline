@@ -62,6 +62,37 @@ class ProjectPageTests(WagtailPageTestCase):
             {},
         )
 
+    def test_ges_featured_pages_use_medium_cards_when_selected(self):
+        home = HomePage.objects.get()
+        Site.objects.update_or_create(
+            hostname='localhost', port=80,
+            defaults={'root_page': home, 'is_default_site': True},
+        )
+        program = home.add_child(instance=ProjectPage(
+            title='GES program', theme=Theme.objects.create(name='GES'),
+            publishing_date=timezone.now(), featured_pages_format='medium_only',
+        ))
+        article_type = home.add_child(instance=ArticleTypePage(title='Featured articles'))
+        for index in range(4):
+            featured = article_type.add_child(instance=ArticlePage(
+                title=f'Featured page {index}', publishing_date=timezone.now(),
+                article_type=article_type,
+            ))
+            ProjectPageFeaturedPage.objects.create(
+                project_page=program, featured_page=featured, sort_order=index,
+            )
+
+        response = self.client.get(program.url)
+        self.assertContains(response, 'class="row featured-medium"')
+        self.assertContains(response, 'class="feature-content feature-content-medium"', count=3)
+        self.assertNotContains(response, 'Featured page 3')
+
+        program.featured_pages_format = 'standard'
+        program.save(update_fields=['featured_pages_format'])
+        response = self.client.get(program.url)
+        self.assertContains(response, 'class="col-12 col-md-8 feature-border-right"')
+        self.assertContains(response, 'Featured page 3')
+
 
 class ProgramContactTests(WagtailPageTestCase):
     def test_program_uses_its_theme_alias(self):
