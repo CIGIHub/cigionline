@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 def _from_email() -> tuple[str, str]:
     """Return a (address, display_name) tuple for the events from address.
 
-    Using a display name ("CIGI Events <events@cigionline.org>") improves
+    Using a display name ("CIGI Events <events@cigiglobal.org>") improves
     deliverability: spam filters treat a recognisable sender name as a positive
     signal, and email clients show it in the inbox instead of the raw address.
 

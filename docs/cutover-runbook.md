@@ -398,13 +398,42 @@ without it. Run the dry run first and read the output.
 | 10 | `import_content_overlay --artifact <approved-manifest> --create-missing-assets --create-missing-pages --import-menus --user <operator> --apply` | Omit `--apply` for the required dry run. It replaces the exported menus' items and preserves target-only menus. Do not apply twice until content-hash no-op detection is implemented. |
 | 11 | `wire_program_pages` | Run after the theme overlay to enforce the two approved Global Cooperation positions. Fails before writing if either page is missing or ambiguous; never creates pages. |
 | 12 | `load_cutover_redirects --apply` | 7 redirects for retired listing pages. |
-| 13 | `update_index` | Run again. Steps 4, 5, 8, 10, 11 and the migrations write without reliably reindexing every affected object. |
+| 13 | `audit_email_domain --page-content`, then `audit_email_domain --apply` | Update live page content and active page revisions after the final overlay. Follow the email cutover checks below. |
+| 14 | `update_index` | Run again after the email update. Several cutover commands write without reindexing every affected object. |
 
 Then clear the template cache:
 
 ```
 heroku run -a <app> "python manage.py shell -c \"from django.core.cache import caches; caches['default'].delete_pattern('*template.cache*')\""
 ```
+
+### Page email domain cutover
+
+Rehearse the preview and apply on a disposable copy of production after the
+Takt overlay. At cutover, keep the editorial freeze in effect and confirm the
+pre-cutover database backup is available. Run
+`audit_email_domain --page-content --report <new-preview.json>` and review the
+affected fields and revisions. Use a secure persistent location for the report.
+If running on a Heroku one-off dyno, transfer the report before the dyno exits.
+
+Run `audit_email_domain --apply --report <new-apply-plan.json>`. The command
+replaces the old domain in live page fields and in current live, draft,
+scheduled and in-moderation revisions. It updates those revision IDs in place
+to preserve publishing dates, pending edits and workflow bindings. Older
+revisions remain available in Wagtail history. Review standalone event email
+templates and site form settings through the full audit and handle them with
+the email configuration cutover.
+
+The command commits one page at a time and pauses after every 25 pages by
+default. Use `--batch-size` and `--batch-pause` to tune the pace. A busy page
+rolls back independently, and the command reports its ID. If the run is
+interrupted or reports busy pages, rerun `--apply` with a fresh report path.
+Completed pages are skipped on a rerun. For rollback, use the pre-cutover
+database backup.
+
+Repeat `audit_email_domain --page-content` and confirm zero remaining matches.
+After reindexing and clearing caches, open a rendered page and a pending draft
+and check both the address text and the `mailto:` target.
 
 ## Content to do by hand
 
