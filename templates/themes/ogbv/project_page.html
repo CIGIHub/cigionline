@@ -170,61 +170,26 @@
     </div>
   </section>
 
-  {% if self.members.all or program_contact_url %}
-    <div class="dropdown custom-dropdown collapsible-section">
-      <details>
-        <summary class="dropdown-toggle">
-          <div class="container">
-            <div class="row justify-content-center">
-              <div class="col-12 col-md-10 col-lg-8">
-                <h2 class="paragraph-heading">Team Members</h2>
-              </div>
-            </div>
-          </div>
-        </summary>
-        <div class="collapsible-content">
-          <section class="persons-list-block">
+  {% with members=self.members.all %}
+    {% if members %}
+      <div class="dropdown custom-dropdown collapsible-section">
+        <details>
+          <summary class="dropdown-toggle">
             <div class="container">
-              <div class="row d-block">
-                <div class="col col-md-10 offset-md-1 col-lg-8 offset-lg-2">
-                  <ul class="persons-list">
-                    {% for member in self.members.all %}
-                      <li>
-                        <div class="person-info">
-                          <a href="{{ member.member.url }}" class="person-photo">
-                            <div class="img-wrapper">
-                              {% if member.member.image_square %}
-                                {% image member.member.image_square fill-300x300 %}
-                              {% endif %}
-                            </div>
-                          </a>
-
-                          <div>
-                            <a href="{{ member.member.url }}" class="person-name">{{ member.member.title }}</a>
-                            <div class="person-function">
-                              {{ member.member.position }}
-                            </div>
-                          </div>
-                        </div>
-                        <div class="person-description">
-                          {{ member.member.short_bio|safe }}
-                        </div>
-                      </li>
-                    {% endfor %}
-                  </ul>
-                  {% if program_contact_url %}
-                    <a class="ds-button ds-button--outline ds-button--on-light" href="{{ program_contact_url }}">
-                      <span class="ds-button__label">Get Involved/Collaborate with us</span>
-                    </a>
-                  {% endif %}
+              <div class="row justify-content-center">
+                <div class="col-12 col-md-10 col-lg-8">
+                  <h2 class="paragraph-heading">Team Members</h2>
                 </div>
               </div>
             </div>
-          </section>
-        </div>
-      </details>
-    </div>
-  {% endif %}
+          </summary>
+          <div class="collapsible-content">
+            {% include "research/includes/legacy_team_members.html" with members=members only %}
+          </div>
+        </details>
+      </div>
+    {% endif %}
+  {% endwith %}
 
   {% if self.additional_members %}
     <div class="dropdown custom-dropdown collapsible-section">

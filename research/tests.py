@@ -9,6 +9,7 @@ from django.core.management import call_command, CommandError
 from django.utils import timezone
 from django.utils.text import slugify
 from home.models import HomePage, Think7HomePage
+from people.models import PersonPage
 from publications.models import PublicationListPage, PublicationPage, PublicationTypePage
 from django.template import Context, Template
 from django.template.loader import render_to_string
@@ -29,6 +30,7 @@ from .models import (
     ProjectPageMember,
     ResearchLandingPage,
     ThemePage,
+    ThemePageMember,
     ThemeProgram,
     TopicListPage,
     TopicPage,
@@ -96,39 +98,105 @@ class ProjectPageTests(WagtailPageTestCase):
         self.assertContains(response, 'Featured page 3')
 
 
-class ProgramContactTests(WagtailPageTestCase):
-    def test_program_uses_its_theme_alias(self):
-        home = HomePage.objects.get()
+class ProgramCollaborationTests(WagtailPageTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.home = HomePage.objects.get()
         Site.objects.update_or_create(
             hostname='localhost', port=80,
-            defaults={'root_page': home, 'is_default_site': True},
+            defaults={'root_page': cls.home, 'is_default_site': True},
         )
-        theme = home.add_child(instance=ThemePage(title='Program theme'))
-        program = home.add_child(instance=ProjectPage(
+        cls.theme = cls.home.add_child(instance=ThemePage(title='Program theme'))
+        cls.program = cls.home.add_child(instance=ProjectPage(
             title='Test program', publishing_date=timezone.now(),
         ))
 
+    def test_program_uses_its_theme_alias(self):
         form_class = ThemePage.get_edit_handler().get_form_class()
-        email_field = form_class.base_fields['program_contact_email']
-        self.assertFalse(email_field.required)
+        self.assertFalse(form_class.base_fields['program_contact_email'].required)
 
-        self.assertNotContains(self.client.get(program.url), 'Get Involved/Collaborate with us')
-        ThemeProgram.objects.create(theme=theme, program=program)
-        self.assertNotContains(self.client.get(program.url), 'Get Involved/Collaborate with us')
+        self.assertNotContains(self.client.get(self.program.url), 'Collaborate With Us')
+        ThemeProgram.objects.create(theme=self.theme, program=self.program)
+        self.assertNotContains(self.client.get(self.program.url), 'Collaborate With Us')
 
-        theme.program_contact_email = 'program+team@example.com'
-        theme.save(update_fields=['program_contact_email'])
-        response = self.client.get(program.url)
-        self.assertContains(response, 'Team Members')
-        self.assertContains(response, 'Get Involved/Collaborate with us', count=1)
+        self.theme.program_contact_email = 'program+team@example.com'
+        self.theme.save(update_fields=['program_contact_email'])
+        response = self.client.get(self.program.url)
+        self.assertContains(response, 'Collaborate With Us')
+        self.assertContains(response, 'We invite organizations, researchers and policymakers to collaborate with us. '
+                            'Reach out to the program team to start a conversation:')
+        self.assertContains(response, 'Email the Program Team', count=1)
         self.assertContains(response, 'href="mailto:program+team@example.com"', count=1)
+
+    def test_tagged_programs_share_published_theme_members(self):
+        program_form = ProjectPage.get_edit_handler().get_form_class()
+        theme_form = ThemePage.get_edit_handler().get_form_class()
+        self.assertIn('members', program_form.formsets)
+        self.assertIn('team_members', theme_form.formsets)
+
+        local_member = self.home.add_child(instance=PersonPage(title='Program-only person'))
+        ProjectPageMember.objects.create(project_page=self.program, member=local_member)
+        self.assertContains(self.client.get(self.program.url), 'Program-only person')
+
+        second_program = self.home.add_child(instance=ProjectPage(
+            title='Second program', publishing_date=timezone.now(),
+        ))
+        for program in (self.program, second_program):
+            ThemeProgram.objects.create(theme=self.theme, program=program)
+
+        first_member = self.home.add_child(instance=PersonPage(title='First theme person'))
+        second_member = self.home.add_child(instance=PersonPage(title='Second theme person'))
+        draft_member = self.home.add_child(instance=PersonPage(title='Draft theme person', live=False))
+        self.theme.team_members = [
+            ThemePageMember(member=second_member, sort_order=1),
+            ThemePageMember(member=first_member, sort_order=0),
+            ThemePageMember(member=draft_member, sort_order=2),
+        ]
+        revision = self.theme.save_revision()
+        self.assertNotContains(self.client.get(self.program.url), 'Collaborate With Us')
+        revision.publish()
+
+        for program in (self.program, second_program):
+            with self.subTest(program=program.title):
+                response = self.client.get(program.url)
+                self.assertContains(response, 'Collaborate With Us')
+                self.assertContains(response, 'First theme person')
+                self.assertContains(response, 'Second theme person')
+                self.assertLess(response.content.index(b'First theme person'),
+                                response.content.index(b'Second theme person'))
+                self.assertNotContains(response, 'Program-only person')
+                self.assertNotContains(response, 'Draft theme person')
+                self.assertNotContains(response, 'Email the Program Team')
+
+    def test_legacy_forks_render_program_members_only(self):
+        local_member = self.home.add_child(instance=PersonPage(title='Legacy program member'))
+        theme_member = self.home.add_child(instance=PersonPage(title='Theme collaborator'))
+        ThemePageMember.objects.create(theme=self.theme, member=theme_member)
+        self.theme.program_contact_email = 'program@example.com'
+        self.theme.save(update_fields=['program_contact_email'])
+
+        for theme_dir in sorted(ProjectPage.THEMED_FORK_DIRS):
+            with self.subTest(theme=theme_dir):
+                program = self.home.add_child(instance=ProjectPage(
+                    title=f'{theme_dir} legacy program',
+                    theme=Theme.objects.create(name=theme_dir),
+                    publishing_date=timezone.now(),
+                ))
+                ThemeProgram.objects.create(theme=self.theme, program=program)
+                self.assertNotContains(self.client.get(program.url), 'Team Members')
+
+                ProjectPageMember.objects.create(project_page=program, member=local_member)
+                response = self.client.get(program.url)
+                self.assertContains(response, 'Team Members')
+                self.assertContains(response, 'Legacy program member')
+                self.assertNotContains(response, 'Theme collaborator')
+                self.assertNotContains(response, 'Collaborate With Us')
+                self.assertNotContains(response, 'mailto:program@example.com')
 
 
 class OGBVProjectPageTests(WagtailPageTestCase):
     @classmethod
     def setUpTestData(cls):
-        from people.models import PersonPage
-
         cls.home = HomePage.objects.get()
         Site.objects.update_or_create(
             hostname='localhost',
@@ -184,16 +252,6 @@ class OGBVProjectPageTests(WagtailPageTestCase):
         self.assertContains(response, f'href="{self.person.url}" class="person-photo"', count=2)
         self.assertContains(response, 'id="project-search-table"')
         self.assertNotContains(response, 'background-image:url')
-
-    def test_team_members_includes_theme_alias(self):
-        program_theme = self.home.add_child(instance=ThemePage(
-            title='Program theme', program_contact_email='program@example.com',
-        ))
-        ThemeProgram.objects.create(theme=program_theme, program=self.project)
-
-        response = self.client.get(self.project.url)
-        self.assertContains(response, 'Team Members')
-        self.assertContains(response, 'href="mailto:program@example.com"', count=1)
 
     def test_featured_pages_without_images_render(self):
         featured = self.home.add_child(instance=ProjectPage(

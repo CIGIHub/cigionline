@@ -1,0 +1,35 @@
+{% load wagtailimages_tags %}
+
+{% if members %}
+  <section class="persons-list-block">
+    <div class="container">
+      <div class="row d-block">
+        <div class="col col-md-10 offset-md-1 col-lg-8 offset-lg-2">
+          {% if heading %}<h2 class="paragraph-heading">{{ heading }}</h2>{% endif %}
+          <ul class="persons-list">
+            {% for row in members %}
+              {% with person=row.member %}
+                <li>
+                  <div class="person-info">
+                    <a href="{{ person.url }}" class="person-photo">
+                      <div class="img-wrapper">
+                        {% if person.image_square %}
+                          {% image person.image_square fill-300x300 %}
+                        {% endif %}
+                      </div>
+                    </a>
+                    <div>
+                      <a href="{{ person.url }}" class="person-name">{{ person.title }}</a>
+                      <div class="person-function">{{ person.position }}</div>
+                    </div>
+                  </div>
+                  <div class="person-description">{{ person.short_bio|safe }}</div>
+                </li>
+              {% endwith %}
+            {% endfor %}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+{% endif %}

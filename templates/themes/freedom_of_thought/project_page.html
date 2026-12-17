@@ -96,6 +96,8 @@
 
   {% include "includes/body.html" with body=self.body heading="about" %}
 
+  {% include "research/includes/legacy_team_members.html" with members=self.members.all heading="Team Members" only %}
+
   <section>
     <div class="container">
       <div class="row">

@@ -3,7 +3,7 @@
 {% comment %}
   Program / activity page (ProjectPage) — DS shell (Keypage R03 Program frames).
   Dev-owned: the program hero (theme-accent content hero) and the data-driven
-  Team Members / Contact sections. Everything else is the body StreamField —
+  collaboration and contact sections. Everything else is the body StreamField —
   legacy prose renders in the reading measure; DS modules (composable tabs,
   faceted listings, carousels) render full-bleed. Theme-forked microsites and
   Think7 keep their own templates (get_template).
@@ -68,22 +68,7 @@
     {% endif %}
   {% endfor %}
 
-  {% if self.members.count or program_contact_url %}
-    <div class="ds-surface ds-surface--light">
-      <div class="ds-experts-grid ds-container">
-        {% include "includes/module_title.html" with wide_lead=True heading="Team Members" cta_url=program_contact_url cta_label="Get Involved/Collaborate with us" %}
-        <div class="ds-experts-grid__grid">
-          {% for member in self.members.all %}
-            {% if member.member.live %}
-              <div class="ds-experts-grid__cell">
-                {% expert_card member.member show_bio=True %}
-              </div>
-            {% endif %}
-          {% endfor %}
-        </div>
-      </div>
-    </div>
-  {% endif %}
+  {% include "research/includes/program_collaboration.html" %}
 
   {% for block in self.additional_members %}
     <div class="ds-surface ds-surface--light">

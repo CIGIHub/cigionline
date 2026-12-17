@@ -14,7 +14,7 @@ from core.models import (
 from core.routers import RouterServeMixin
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import F
+from django.db.models import F, Prefetch
 from mediavalet.panels import MediaValetImageChooserPanel
 from modelcluster.fields import ParentalKey, ParentalManyToManyField
 from publications.models import T7PublicationPage
@@ -257,6 +257,7 @@ class ProjectPage(
                 InlinePanel(
                     'members',
                     label='Person',
+                    help_text='Standard program pages linked to a theme use the team members set on the Theme Page.',
                 ),
                 FieldPanel('additional_members'),
             ],
@@ -422,17 +423,37 @@ class ProjectPage(
 
         context['featured_pages'] = self.get_featured_pages()
         context['additional_files'] = self.get_additional_files()
+        if self.get_template(request) != self.template:
+            return context
+
         # Image alt-hero crumbs (BugHerd #77): same Home > Theme trail as the
         # content-hero presenter (standardized trail, IA 2026-08-26) — the
         # tree walk can't surface the theme, and both hero variants must agree.
         from core.heroes import _rel_url
-        membership = self.theme_memberships.select_related('theme').first()
+        memberships = list(self.theme_memberships.select_related('theme').prefetch_related(
+            Prefetch(
+                'theme__team_members',
+                queryset=ThemePageMember.objects.filter(member__live=True).select_related('member'),
+                to_attr='live_team_members',
+            ),
+        ))
         crumbs = [{'title': 'Home', 'url': '/'}]
-        if membership:
-            crumbs.append({'title': membership.theme.title, 'url': _rel_url(membership.theme)})
-            if membership.theme.live and membership.theme.program_contact_email:
-                email = quote(membership.theme.program_contact_email, safe='@+')
+        if memberships:
+            theme = memberships[0].theme
+            crumbs.append({'title': theme.title, 'url': _rel_url(theme)})
+        team_members = {}
+        for membership in memberships:
+            theme = membership.theme
+            if not theme.live:
+                continue
+            for team_member in theme.live_team_members:
+                team_members.setdefault(team_member.member_id, team_member.member)
+            if theme.program_contact_email and 'program_contact_url' not in context:
+                email = quote(theme.program_contact_email, safe='@+')
                 context['program_contact_url'] = f'mailto:{email}'
+        context['program_team_members'] = list(team_members.values()) if memberships else [
+            row.member for row in self.members.filter(member__live=True).select_related('member')
+        ]
         context['hero_crumbs'] = crumbs
         return context
 
@@ -737,7 +758,7 @@ class ThemePage(
     program_contact_email = models.EmailField(
         blank=True,
         verbose_name='Program contact email',
-        help_text='Enter a public email alias for the Team Members section on this theme’s program pages.',
+        help_text='Enter a public email alias for the Collaborate With Us section on this theme’s program pages.',
     )
     # Module-composed landing page (theme_page.html: hero + body). Same DS module
     # set as the homepage — themes are the same species of composed landing page —
@@ -805,6 +826,12 @@ class ThemePage(
         FieldPanel('accent'),
         FieldPanel('director'),
         FieldPanel('program_contact_email'),
+        InlinePanel(
+            'team_members',
+            heading='Team Members',
+            label='Person',
+            help_text='The people shown in the Collaborate With Us section on this theme’s standard program pages.',
+        ),
         # Hero background image (BugHerd #61): with an image the page renders
         # the shared alt hero (image + breadcrumb + title + description);
         # without one it falls back to the accent-surface content hero.
@@ -864,6 +891,15 @@ class ThemePage(
         ]
         verbose_name = 'Theme Page'
         verbose_name_plural = 'Theme Pages'
+
+
+class ThemePageMember(Orderable):
+    theme = ParentalKey('research.ThemePage', related_name='team_members', on_delete=models.CASCADE)
+    member = models.ForeignKey('people.PersonPage', on_delete=models.CASCADE, related_name='+')
+
+    panels = [
+        PageChooserPanel('member', ['people.PersonPage']),
+    ]
 
 
 class ThemeProgram(Orderable):
