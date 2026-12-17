@@ -76,6 +76,13 @@
     min-height: 420px;
     padding-block: var(--space-48); // inline gutter from .ds-container (responsive)
 
+    &:has(h1.ds-alt-hero__heading) &__media::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.4);
+    }
+
     &__content { flex-direction: column; }
 
     &__description { flex-basis: auto; }
