@@ -157,6 +157,15 @@ class ArticlePage(
     ShareablePageAbstract,
     ThemeablePageAbstract,
 ):
+    primary_theme = models.ForeignKey(
+        'research.ThemePage',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+        help_text='Breadcrumb theme when the article has no current program.',
+    )
+
     class ArticleTypes(models.TextChoices):
         CIGI_IN_THE_NEWS = ('cigi_in_the_news', 'CIGI in the News')
         INTERVIEW = ('interview', 'Interview')
@@ -608,6 +617,7 @@ class ArticlePage(
             [
                 FieldPanel('topics'),
                 FieldPanel('projects'),
+                PageChooserPanel('primary_theme', ['research.ThemePage']),
                 PageChooserPanel(
                     'article_series',
                     ['articles.ArticleSeriesPage'],

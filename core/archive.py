@@ -1,6 +1,6 @@
-"""The archive page untagged content trails back to (BugHerd #279).
+"""The archive page content trails back to (BugHerd #279).
 
-Content singles that no current program owns crumb "Home > <archive page>"
+Content singles without a more specific trail crumb "Home > <archive page>"
 (IA decision 2026-09-04, CIGI aligned 2026-09-09: "HOME -> Archive ->
 content"). The archive is whichever page carries the faceted listing in
 "Archive — content with no program" mode (e441b25d). It is found, in order:

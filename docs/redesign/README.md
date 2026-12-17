@@ -26,11 +26,16 @@ bundle, loaded site-wide by `base.html`); behaviour is in
 
 - **Heroes** — primary, secondary (`alt_hero`), branded (`split_hero`), and the
   per-page-type content heroes. Content singles (article, publication, event,
-  multimedia) tagged to a current program trail Home > Theme > Program; the
-  rest trail Home > the archive page, found via Settings → Archive or, when
-  blank, the live Basic page with an archive-mode Faceted Listing
-  (`core/archive.py`; BugHerd #279). An episode filed under a live series
-  keeps Home > Series. No crumb links a topic page. Article and
+  multimedia) tagged to a current program trail Home > Theme > Program.
+  Articles and publications without one use their live Primary Theme, or the
+  live theme of their alphabetically first topic, for Home > Theme. If that
+  topic has no live theme, they trail Home > the archive page, found via
+  Settings → Archive or, when blank, the live Basic page with an archive-mode
+  Faceted Listing (`core/archive.py`; BugHerd #279). Multimedia without a
+  current program also trails to the archive, except episodes filed under a
+  live series, which keep Home > Series. Events without a current program keep
+  their tree trail. If no archive resolves, the tree trail is used. No crumb
+  links a topic page. Article and
   publication heroes sit in 7-day fragment caches, so an archive rename
   reaches them when those expire or are flushed.
 - **Content** — banner, CTA, image+text, stats, accordion, tabs, text columns,

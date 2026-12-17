@@ -1,11 +1,11 @@
 """Content-hero breadcrumbs (BugHerd #279).
 
 Content singles tagged to a current program trail Home > Theme > Program.
-Articles, publications (incl. books), and multimedia without one trail Home >
-<archive page title>; events retain their Events tree trail. No crumb links a
-TopicPage. The archive page is Settings -> Archive, else the oldest live
-BasicPage carrying an archive-mode Faceted Listing, else the hero keeps its
-tree trail (core.archive).
+Articles and publications without one use their primary theme or first topic's
+theme, then the archive. Multimedia uses the archive; events retain their
+Events tree trail. No crumb links a TopicPage. The archive page is Settings ->
+Archive, else the oldest live BasicPage carrying an archive-mode Faceted
+Listing, else the hero keeps its tree trail (core.archive).
 
 Builds its own pages; core/tests.py is not touched.
 """
@@ -135,6 +135,95 @@ class ContentBreadcrumbTests(TestCase):
                      self.multimedia_page('owned-video', projects=[self.program])):
             with self.subTest(page=page.slug):
                 self.assertEqual(self.crumbs(page), self.owned_trail())
+
+    def test_primary_theme_and_topic_theme_follow_program_precedence(self):
+        other_theme = self.home.add_child(instance=ThemePage(
+            title='Other Theme', slug='other-theme'))
+        topic = self.home.add_child(instance=TopicPage(
+            title='Mapped Topic', slug='mapped-topic', program_theme=other_theme))
+        for builder in (self.article, self.publication):
+            page = builder('precedence-' + builder.__name__,
+                           projects=[self.program], topics=[topic])
+            page.primary_theme = self.theme
+            page.save()
+            with self.subTest(page=page.slug, level='program'):
+                self.assertEqual(self.crumbs(page), self.owned_trail())
+            page = self.tag(page, topics=[topic])
+            with self.subTest(page=page.slug, level='primary theme'):
+                self.assertEqual(self.crumbs(page), [HOME, {'title': self.theme.title, 'url': '/dsd/'}])
+            page.primary_theme = None
+            page.save()
+            with self.subTest(page=page.slug, level='topic theme'):
+                self.assertEqual(self.crumbs(page),
+                                 [HOME, {'title': other_theme.title, 'url': '/other-theme/'}])
+
+    def test_first_topic_is_alphabetical_and_other_page_types_are_unchanged(self):
+        other_theme = self.home.add_child(instance=ThemePage(
+            title='Other Theme', slug='other-theme'))
+        first = self.home.add_child(instance=TopicPage(
+            title='alpha', slug='alpha', program_theme=self.theme))
+        last = self.home.add_child(instance=TopicPage(
+            title='Zulu', slug='zulu', program_theme=other_theme))
+        for page in (self.article('alphabetical-article', topics=[last, first]),
+                     self.publication('alphabetical-book', publication_type=self.books,
+                                      topics=[last, first])):
+            with self.subTest(page=page.slug):
+                self.assertEqual(self.crumbs(page), [HOME, {'title': self.theme.title, 'url': '/dsd/'}])
+        self.assertEqual(self.crumbs(self.multimedia_page('mapped-video', topics=[first])),
+                         self.archive_trail())
+        self.assertEqual(self.crumbs(self.event('mapped-event', topics=[first])),
+                         [HOME, {'title': 'Events', 'url': '/events/'}])
+
+    def test_missing_or_unpublished_theme_uses_next_fallback(self):
+        hidden = self.home.add_child(instance=ThemePage(
+            title='Hidden Theme', slug='hidden-theme', live=False))
+        mapped = self.home.add_child(instance=TopicPage(
+            title='Zulu mapped', slug='zulu-mapped', program_theme=self.theme))
+        first = self.home.add_child(instance=TopicPage(
+            title='Alpha unmapped', slug='alpha-unmapped'))
+        for builder in (self.article, self.publication):
+            page = builder('missing-theme-' + builder.__name__, topics=[first, mapped])
+            page.primary_theme = hidden
+            page.save()
+            with self.subTest(page=page.slug, level='unmapped first topic'):
+                self.assertEqual(self.crumbs(page), self.archive_trail())
+            first.program_theme = hidden
+            first.save()
+            with self.subTest(page=page.slug, level='unpublished topic theme'):
+                self.assertEqual(self.crumbs(page), self.archive_trail())
+            first.program_theme = self.theme
+            first.save()
+            with self.subTest(page=page.slug, level='unpublished primary theme'):
+                self.assertEqual(self.crumbs(page),
+                                 [HOME, {'title': self.theme.title, 'url': '/dsd/'}])
+            first.program_theme = None
+            first.save()
+
+    def test_primary_theme_is_saved_in_revisions_and_rendered(self):
+        for page in (self.article('rendered-theme-article'),
+                     self.publication('rendered-theme-publication')):
+            page.primary_theme = self.theme
+            page.owner = self.owner
+            revision = page.save_revision(user=self.owner)
+            self.assertEqual(revision.as_object().primary_theme_id, self.theme.pk)
+            revision.publish()
+            with self.subTest(page=page.slug):
+                self.assertContains(
+                    self.client.get(page.url),
+                    '<a class="ds-breadcrumbs__crumb" href="/dsd/" '
+                    'title="Digitalization, Security and Democracy">'
+                    'Digitalization, Security and Democracy</a>', html=True)
+
+    def test_topic_theme_fallback_uses_unsaved_preview_topics(self):
+        first = self.home.add_child(instance=TopicPage(
+            title='alpha', slug='preview-alpha', program_theme=self.theme))
+        last = self.home.add_child(instance=TopicPage(
+            title='Zulu', slug='preview-zulu'))
+        for page in (self.article('preview-article'), self.publication('preview-publication')):
+            page.topics.set([last, first])
+            preview = page.save_revision(user=self.owner).as_object()
+            with self.subTest(page=page.slug):
+                self.assertEqual(self.crumbs(preview), [HOME, {'title': self.theme.title, 'url': '/dsd/'}])
 
     def test_topic_only_publication_trails_to_archive_not_topic(self):
         # #279's paper (23725): today "Home > Emerging Technologies > Resources",

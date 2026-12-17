@@ -185,6 +185,15 @@ class PublicationPage(
 ):
     """View publication page"""
 
+    primary_theme = models.ForeignKey(
+        'research.ThemePage',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='+',
+        help_text='Breadcrumb theme when the publication has no current program.',
+    )
+
     # Publications default the hero banner OFF (override of HeroContentTogglesAbstract):
     # image_feature is authored as the card thumbnail, not a hero, so promoting it
     # to a full-bleed banner was never chosen per page (Tim, BugHerd #520 — Policy
@@ -557,6 +566,7 @@ class PublicationPage(
             [
                 FieldPanel('topics'),
                 FieldPanel('projects'),
+                PageChooserPanel('primary_theme', ['research.ThemePage']),
                 PageChooserPanel(
                     'publication_series',
                     ['publications.PublicationSeriesPage'],

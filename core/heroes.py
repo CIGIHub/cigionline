@@ -95,10 +95,8 @@ def _ownership_crumbs(page):
     return None
 
 
-# Content singles that trail back to the archive when no current program owns
-# them: IA decision 2026-09-04, CIGI aligned 2026-09-09 ("HOME -> Archive ->
-# content"); BugHerd #279. Series, program, listing and basic pages keep their
-# own trails.
+# Content singles eligible for the archive after more specific trails are
+# exhausted. Series, program, listing and basic pages keep their own trails.
 ARCHIVE_TRAIL_TYPES = ('ArticlePage', 'PublicationPage', 'MultimediaPage')
 
 
@@ -125,15 +123,25 @@ def _archive_crumbs():
 def _content_crumbs(page):
     """The trail for every content-style hero (BugHerd #279):
     1. Home > theme > program when a current program owns the page;
-    2. Home > <archive> for an article / publication / multimedia page no
+    2. Home > primary theme or first topic's theme for articles and publications;
+    3. Home > <archive> for an article / publication / multimedia page no
        current program owns (a series episode keeps Home > <series>);
-    3. else the tree walk.
+    4. else the tree walk.
     Never a topic: topic pages retired (IA 2026-08-26), and the topic crumb
     that linked their unstyled pages is gone."""
     owned = _ownership_crumbs(page)
     if owned:
         return owned
     cls = page.__class__.__name__
+    if cls in ('ArticlePage', 'PublicationPage'):
+        theme = page.primary_theme
+        if not theme or not theme.live:
+            topic = min(page.topics.select_related('program_theme'),
+                        key=lambda item: (item.title.lower(), item.pk), default=None)
+            theme = topic.program_theme if topic else None
+        if theme and theme.live:
+            return [{'title': 'Home', 'url': '/'},
+                    {'title': theme.title, 'url': _rel_url(theme)}]
     if cls in ARCHIVE_TRAIL_TYPES and not (cls == 'MultimediaPage' and _series_episode(page)):
         archive = _archive_crumbs()
         if archive:
@@ -477,9 +485,7 @@ def _base(page, layout, simple):
     data = {
         'layout': layout,
         'simple': simple,
-        # Standardized trail: Home > theme > program where the ownership chain
-        # resolves, else Home > <archive> for content singles (BugHerd #279),
-        # else the tree walk.
+        # Program, theme, archive or tree trail, according to the content type.
         'breadcrumb': _content_crumbs(page),
         'eyebrow': [] if simple else _topic_eyebrow(page),
         'type_label': type_data['label'],
