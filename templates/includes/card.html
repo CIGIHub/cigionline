@@ -74,7 +74,7 @@
     {% endif %}
     {% include "includes/card/_title.html" %}
     {% include "includes/card/_excerpt.html" %}
-    <a class="ds-card__rsvp" href="{{ cta.url }}">{{ cta.label }} <span aria-hidden="true">&gt;</span></a>
+    {% if cta %}<a class="ds-card__rsvp" href="{{ cta.url }}">{{ cta.label }} <span aria-hidden="true">&gt;</span></a>{% endif %}
   {% elif variant == "event" %}
     {% include "includes/date_stamp.html" with date=date %}
     <div class="ds-card__event-content">

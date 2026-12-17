@@ -399,16 +399,14 @@ def card_data(page, variant='media-vertical', pills=None, cta_label='Read More',
                 data['days_until'] = days_until
     if variant == 'event-browse':
         # Events-listing browse card (1253:41198 / past 1253:41513): borderless —
-        # pills · small grey date (no time) · title · excerpt · "RSVP >" (same
-        # destination as the title, per whole-card single-intent). Past events
-        # render the compact foot (bullet date left, RSVP right).
+        # pills · small grey date (no time) · title · excerpt · optional "RSVP >"
+        # (same destination as the title, per whole-card single-intent).
         data['excerpt'] = _card_excerpt(page)
         data['date'] = getattr(page, 'publishing_date', None)
         # Use the model's effective deadline and visibility rules, shared with
         # the event hero and registration flow.
-        registration_gate = getattr(page, 'public_registration_available', False)
-        data['cta'] = {'label': 'RSVP' if registration_gate else 'View Event',
-                       'url': data['url'], 'scheme': cta_scheme}
+        if getattr(page, 'public_registration_available', False):
+            data['cta'] = {'label': 'RSVP', 'url': data['url'], 'scheme': cta_scheme}
         if data['date']:
             # One browse form for past and upcoming (BugHerd #463) — the old
             # is_past/compact_past fork picked the retired foot-row variant.

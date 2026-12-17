@@ -1848,7 +1848,11 @@ class RegistrationTypeCloseDateTests(TestCase):
         from core.cards import card_data
         from events.models import RegistrationType, Registrant
 
-        event = self.make_event(event_end=timezone.now() - timedelta(minutes=1))
+        event = self.make_event(
+            event_end=timezone.now() - timedelta(minutes=1),
+            registration_url="https://example.com/register",
+            registration_text="Register Now",
+        )
         reg_type = RegistrationType.objects.create(
             event=event, name="General", slug="general", sort_order=0, is_public=True
         )
@@ -1867,7 +1871,11 @@ class RegistrationTypeCloseDateTests(TestCase):
 
         self.assertTemplateUsed(entry_response, "events/registration_no_types.html")
         self.assertContains(entry_response, "Registration for this event is closed.")
-        self.assertEqual(card_data(event, variant="event-browse")["cta"]["label"], "View Event")
+        self.assertNotIn("cta", card_data(event, variant="event-browse"))
+        card_html = render_to_string("includes/router_items/event.html", {"item": event})
+        self.assertNotIn("ds-card__rsvp", card_html)
+        self.assertNotIn("View Event", card_html)
+        self.assertIn(f'href="{event.url}"', card_html)
         self.assertNotContains(
             event_response,
             f"{event.url}register/type/{reg_type.slug}/",
@@ -1910,6 +1918,10 @@ class RegistrationTypeCloseDateTests(TestCase):
         )
         self.assertTrue(event.public_registration_available)
         self.assertEqual(card_data(event, variant="event-browse")["cta"]["label"], "RSVP")
+        card_html = render_to_string("includes/router_items/event.html", {"item": event})
+        self.assertIn("ds-card__rsvp", card_html)
+        self.assertIn("RSVP", card_html)
+        self.assertIn(f'href="{event.url}"', card_html)
         self.assertContains(
             event_response,
             f"{event.url}register/type/{reg_type.slug}/",
