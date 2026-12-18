@@ -926,6 +926,7 @@ class BasicPage(
     related_files = StreamField(
         [
             ('file', DocumentChooserBlock()),
+            ('image', ImageChooserBlock()),
         ],
         blank=True,
         use_json_field=True,

@@ -18,6 +18,8 @@ from publications.models import PublicationListPage, PublicationPage, Publicatio
 from research.models import (
     ProjectPage,
 )
+from wagtail.documents import get_document_model
+from wagtail.images import get_image_model
 from wagtail.models import Page, Site
 from wagtail.test.utils import WagtailPageTestCase
 
@@ -252,6 +254,50 @@ class BasicPageTests(WagtailPageTestCase):
                 )
 
                 self.assertIn(icon, html)
+
+    def test_related_files_render_documents_and_images_in_order(self):
+        document = get_document_model().objects.create(
+            title='Program guide', file='documents/guide.pdf', file_size=1024,
+        )
+        image = get_image_model().objects.create(
+            title='Program logo', file='original_images/logo.png', width=64, height=64, file_size=2048,
+        )
+        legacy_image = get_image_model().objects.create(
+            title='Program photo', file='original_images/photo.jpg', width=64, height=64,
+        )
+        page = BasicPage(related_files=[
+            {'type': 'file', 'value': document.pk},
+            {'type': 'image', 'value': image.pk},
+            {'type': 'image', 'value': legacy_image.pk},
+        ])
+
+        html = render_to_string(
+            'includes/core_related_files_table.html',
+            {'file_blocks': page.related_files},
+        )
+
+        self.assertInHTML(f'''
+            <tbody>
+              <tr>
+                <td class="table-wide-lg"><a href="{document.url}">
+                  <i class="far fa-file-pdf"></i> Program guide
+                </a></td>
+                <td>1.0&nbsp;KB</td>
+              </tr>
+              <tr>
+                <td class="table-wide-lg"><a href="{image.file.url}">
+                  <i class="far fa-file-image" aria-hidden="true"></i> Program logo
+                </a></td>
+                <td>2.0&nbsp;KB</td>
+              </tr>
+              <tr>
+                <td class="table-wide-lg"><a href="{legacy_image.file.url}">
+                  <i class="far fa-file-image" aria-hidden="true"></i> Program photo
+                </a></td>
+                <td>&mdash;</td>
+              </tr>
+            </tbody>
+        ''', html)
 
     def test_body_includes_interactive_chart(self):
         body = BasicPage._meta.get_field('body')
