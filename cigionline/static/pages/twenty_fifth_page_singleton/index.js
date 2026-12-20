@@ -7,11 +7,9 @@ import { Navigation, Pagination } from 'swiper/modules';
 Swiper.use([Navigation, Pagination]);
 
 const splashScrollButton = document.querySelector('.anniversary-splash-scroll');
-const anniversarySplash = document.querySelector('.anniversary-splash');
+const splash = document.querySelector('.anniversary-splash');
 const splashPoster = document.querySelector('.anniversary-splash-poster');
 const splashVideo = document.querySelector('.anniversary-splash-video');
-const anniversaryContent = document.getElementById('anniversary-content');
-const anniversaryStickyHeader = document.querySelector('.anniversary-sticky-header');
 
 if (splashPoster) {
   const splashPosterImage = splashPoster.querySelector('img');
@@ -59,88 +57,22 @@ if (splashVideo) {
   reducedMotionMedia.addEventListener('change', loadSplashVideo);
 }
 
-if (splashScrollButton && anniversaryContent) {
-  splashScrollButton.addEventListener('click', () => {
+if (splash) {
+  const updateHeaderVisibility = () => {
+    splash.classList.toggle('is-past', splash.getBoundingClientRect().bottom <= 0);
+  };
+  updateHeaderVisibility();
+  window.addEventListener('scroll', updateHeaderVisibility, { passive: true });
+  window.addEventListener('resize', updateHeaderVisibility);
+
+  splashScrollButton?.addEventListener('click', () => {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    anniversaryContent.scrollIntoView({
+    window.scrollTo({
       behavior: reduceMotion ? 'auto' : 'smooth',
-      block: 'start',
+      top: Math.ceil(window.scrollY + splash.getBoundingClientRect().bottom),
     });
   });
 }
-
-if (anniversarySplash && anniversaryStickyHeader) {
-  let headerQueued = false;
-
-  const updateAnniversaryHeader = () => {
-    headerQueued = false;
-    const headerHeight =
-      anniversaryStickyHeader.querySelector('.anniversary-site-header')?.offsetHeight || 72;
-    anniversaryStickyHeader.classList.toggle(
-      'is-visible',
-      anniversarySplash.getBoundingClientRect().bottom <= headerHeight,
-    );
-  };
-
-  const queueHeaderUpdate = () => {
-    if (headerQueued) return;
-    headerQueued = true;
-    window.requestAnimationFrame(updateAnniversaryHeader);
-  };
-
-  updateAnniversaryHeader();
-  window.addEventListener('scroll', queueHeaderUpdate, { passive: true });
-  window.addEventListener('resize', queueHeaderUpdate);
-}
-
-const anniversaryToggleButtons = document.querySelectorAll('[data-anniversary-toggle]');
-const closeAnniversaryToggles = (focusButton = null) => {
-  anniversaryToggleButtons.forEach((button) => {
-    const target = document.getElementById(button.dataset.anniversaryToggle);
-    button.setAttribute('aria-expanded', 'false');
-    if (target) {
-      target.hidden = true;
-    }
-  });
-
-  if (focusButton) {
-    focusButton.focus();
-  }
-};
-
-anniversaryToggleButtons.forEach((button) => {
-  button.addEventListener('click', () => {
-    const target = document.getElementById(button.dataset.anniversaryToggle);
-    if (!target) return;
-
-    const isExpanded = button.getAttribute('aria-expanded') === 'true';
-    closeAnniversaryToggles();
-
-    button.setAttribute('aria-expanded', isExpanded ? 'false' : 'true');
-    target.hidden = isExpanded;
-  });
-});
-
-document.addEventListener('click', (event) => {
-  if (!event.target.closest('[data-anniversary-toggle], .anniversary-share-panel')) {
-    closeAnniversaryToggles();
-  }
-});
-
-document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-
-  const openButton = [...anniversaryToggleButtons].find(
-    (button) => button.getAttribute('aria-expanded') === 'true',
-  );
-  closeAnniversaryToggles(openButton);
-});
-
-document.querySelectorAll('.anniversary-share-panel a').forEach((link) => {
-  link.addEventListener('click', () => {
-    closeAnniversaryToggles();
-  });
-});
 
 const founderLetterDetails = document.querySelectorAll('.anniversary-founder-letter-details');
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -173,94 +105,6 @@ founderLetterDetails.forEach((details) => {
   });
 });
 
-const anniversaryMenuButton = document.querySelector('[data-anniversary-menu-toggle]');
-const anniversaryMenuOverlay = document.getElementById('anniversary-menu-overlay');
-const anniversaryMenuAccordions = document.querySelectorAll('.anniversary-menu-accordion');
-const anniversaryPageNavLinks = document.querySelectorAll('.anniversary-site-links a');
-
-const setAnniversaryPageNavEnabled = (isEnabled) => {
-  anniversaryPageNavLinks.forEach((link) => {
-    link.setAttribute('aria-hidden', isEnabled ? 'false' : 'true');
-    if (isEnabled) {
-      link.removeAttribute('tabindex');
-    } else {
-      link.setAttribute('tabindex', '-1');
-    }
-  });
-};
-
-const closeAnniversaryMenu = (focusButton = null) => {
-  if (!anniversaryMenuButton || !anniversaryMenuOverlay) return;
-
-  anniversaryMenuButton.classList.remove('open');
-  anniversaryMenuButton.setAttribute('aria-expanded', 'false');
-  anniversaryMenuButton.setAttribute('aria-label', 'Open menu');
-  anniversaryMenuOverlay.hidden = true;
-  if (anniversaryStickyHeader) {
-    anniversaryStickyHeader.classList.remove('menu-open');
-  }
-  setAnniversaryPageNavEnabled(true);
-  document.body.classList.remove('disable-scroll');
-
-  if (focusButton) {
-    focusButton.focus();
-  }
-};
-
-const openAnniversaryMenu = () => {
-  if (!anniversaryMenuButton || !anniversaryMenuOverlay) return;
-
-  closeAnniversaryToggles();
-  anniversaryMenuButton.classList.add('open');
-  anniversaryMenuButton.setAttribute('aria-expanded', 'true');
-  anniversaryMenuButton.setAttribute('aria-label', 'Close menu');
-  anniversaryMenuOverlay.hidden = false;
-  if (anniversaryStickyHeader) {
-    anniversaryStickyHeader.classList.add('menu-open');
-  }
-  setAnniversaryPageNavEnabled(false);
-  document.body.classList.add('disable-scroll');
-};
-
-if (anniversaryMenuButton && anniversaryMenuOverlay) {
-  anniversaryMenuButton.addEventListener('click', () => {
-    const isOpen = anniversaryMenuButton.getAttribute('aria-expanded') === 'true';
-
-    if (isOpen) {
-      closeAnniversaryMenu();
-    } else {
-      openAnniversaryMenu();
-    }
-  });
-
-  anniversaryMenuOverlay.addEventListener('click', (event) => {
-    if (event.target === anniversaryMenuOverlay) {
-      closeAnniversaryMenu();
-    }
-  });
-}
-
-document.addEventListener('keydown', (event) => {
-  if (
-    event.key === 'Escape' &&
-    anniversaryMenuButton &&
-    anniversaryMenuButton.getAttribute('aria-expanded') === 'true'
-  ) {
-    closeAnniversaryMenu(anniversaryMenuButton);
-  }
-});
-
-anniversaryMenuAccordions.forEach((accordion) => {
-  accordion.addEventListener('click', () => {
-    const panel = accordion.nextElementSibling;
-    if (!panel) return;
-
-    const isExpanded = accordion.getAttribute('aria-expanded') === 'true';
-    accordion.setAttribute('aria-expanded', isExpanded ? 'false' : 'true');
-    panel.style.maxHeight = isExpanded ? null : `${panel.scrollHeight}px`;
-  });
-});
-
 const newsletterOpenButtons = document.querySelectorAll('[data-anniversary-newsletter-open]');
 const newsletterModal = document.querySelector('[data-anniversary-newsletter-modal]');
 const newsletterCloseButton = document.querySelector('[data-anniversary-newsletter-close]');
@@ -283,12 +127,6 @@ const lockBodyScroll = () => {
   const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
   if (scrollbarWidth > 0) {
     document.body.style.paddingRight = `${scrollbarWidth}px`;
-    if (anniversaryStickyHeader) {
-      anniversaryStickyHeader.style.setProperty(
-        '--anniversary-scrollbar-offset',
-        `${scrollbarWidth}px`,
-      );
-    }
   }
   document.body.classList.add('disable-scroll');
 };
@@ -296,9 +134,6 @@ const lockBodyScroll = () => {
 const unlockBodyScroll = () => {
   document.body.classList.remove('disable-scroll');
   document.body.style.paddingRight = '';
-  if (anniversaryStickyHeader) {
-    anniversaryStickyHeader.style.removeProperty('--anniversary-scrollbar-offset');
-  }
 };
 
 const closeNewsletterModal = () => {
@@ -321,8 +156,6 @@ const openNewsletterModal = () => {
   if (!newsletterModal) return;
 
   window.clearTimeout(newsletterCloseTimer);
-  closeAnniversaryToggles();
-  closeAnniversaryMenu();
   newsletterReturnFocus = document.activeElement;
   newsletterModal.hidden = false;
   if (newsletterForm && newsletterForm.classList.contains('is-submitted')) {
@@ -477,53 +310,6 @@ const splitEventTitleLines = (scope = document) => {
     link.classList.add('is-line-split');
   });
 };
-
-const anniversaryNavLinks = [...document.querySelectorAll('[data-anniversary-nav-link]')];
-const anniversarySections = anniversaryNavLinks
-  .map((link) => ({
-    link,
-    section: document.querySelector(link.getAttribute('href')),
-  }))
-  .filter(({ section }) => section);
-if (anniversarySections.length) {
-  let scrollSpyQueued = false;
-
-  const setActiveAnniversarySection = () => {
-    scrollSpyQueued = false;
-    const headerOffset = anniversaryStickyHeader
-      ? anniversaryStickyHeader.getBoundingClientRect().height
-      : 0;
-    const activationPoint = window.scrollY + headerOffset + 16;
-    let activeItem = anniversarySections[0];
-
-    anniversarySections.forEach((item) => {
-      const sectionTop = item.section.getBoundingClientRect().top + window.scrollY;
-      if (sectionTop <= activationPoint) {
-        activeItem = item;
-      }
-    });
-
-    anniversarySections.forEach(({ link }) => {
-      const isActive = link === activeItem.link;
-      link.classList.toggle('active', isActive);
-      if (isActive) {
-        link.setAttribute('aria-current', 'true');
-      } else {
-        link.removeAttribute('aria-current');
-      }
-    });
-  };
-
-  const queueScrollSpy = () => {
-    if (scrollSpyQueued) return;
-    scrollSpyQueued = true;
-    window.requestAnimationFrame(setActiveAnniversarySection);
-  };
-
-  setActiveAnniversarySection();
-  window.addEventListener('scroll', queueScrollSpy, { passive: true });
-  window.addEventListener('resize', queueScrollSpy);
-}
 
 const eventsBlock = document.querySelector('[data-anniversary-events]');
 if (eventsBlock) {

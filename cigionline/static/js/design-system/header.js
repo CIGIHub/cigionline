@@ -206,15 +206,15 @@ function initScrollState(header) {
       '--ds-header-pinned-height',
       `${header.offsetHeight}px`,
     );
-    return band ? band.offsetHeight : 0;
   };
 
-  let bandHeight = measure();
+  measure();
   let ticking = false;
 
   const update = () => {
     ticking = false;
-    header.classList.toggle('ds-header--scrolled', window.scrollY > bandHeight);
+    const bandHasScrolledAway = band ? band.getBoundingClientRect().bottom < 0 : window.scrollY > 0;
+    header.classList.toggle('ds-header--scrolled', bandHasScrolledAway);
   };
 
   window.addEventListener(
@@ -229,7 +229,7 @@ function initScrollState(header) {
   );
 
   window.addEventListener('resize', () => {
-    bandHeight = measure();
+    measure();
     update();
   });
 
