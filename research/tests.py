@@ -128,7 +128,7 @@ class ProgramCollaborationTests(WagtailPageTestCase):
         self.assertContains(response, 'Email the Program Team', count=1)
         self.assertContains(response, 'href="mailto:program+team@example.com"', count=1)
 
-    def test_tagged_programs_share_published_theme_members(self):
+    def test_program_members_override_published_theme_members(self):
         program_form = ProjectPage.get_edit_handler().get_form_class()
         theme_form = ThemePage.get_edit_handler().get_form_class()
         self.assertIn('members', program_form.formsets)
@@ -153,20 +153,25 @@ class ProgramCollaborationTests(WagtailPageTestCase):
             ThemePageMember(member=draft_member, sort_order=2),
         ]
         revision = self.theme.save_revision()
-        self.assertNotContains(self.client.get(self.program.url), 'Collaborate With Us')
+        self.assertNotContains(self.client.get(second_program.url), 'Collaborate With Us')
         revision.publish()
 
-        for program in (self.program, second_program):
-            with self.subTest(program=program.title):
-                response = self.client.get(program.url)
-                self.assertContains(response, 'Collaborate With Us')
-                self.assertContains(response, 'First theme person')
-                self.assertContains(response, 'Second theme person')
-                self.assertLess(response.content.index(b'First theme person'),
-                                response.content.index(b'Second theme person'))
-                self.assertNotContains(response, 'Program-only person')
-                self.assertNotContains(response, 'Draft theme person')
-                self.assertNotContains(response, 'Email the Program Team')
+        response = self.client.get(self.program.url)
+        self.assertContains(response, 'Collaborate With Us')
+        self.assertContains(response, 'Program-only person')
+        self.assertNotContains(response, 'First theme person')
+        self.assertNotContains(response, 'Second theme person')
+        self.assertNotContains(response, 'Draft theme person')
+
+        response = self.client.get(second_program.url)
+        self.assertContains(response, 'Collaborate With Us')
+        self.assertContains(response, 'First theme person')
+        self.assertContains(response, 'Second theme person')
+        self.assertLess(response.content.index(b'First theme person'),
+                        response.content.index(b'Second theme person'))
+        self.assertNotContains(response, 'Program-only person')
+        self.assertNotContains(response, 'Draft theme person')
+        self.assertNotContains(response, 'Email the Program Team')
 
     def test_legacy_forks_render_program_members_only(self):
         local_member = self.home.add_child(instance=PersonPage(title='Legacy program member'))

@@ -257,7 +257,7 @@ class ProjectPage(
                 InlinePanel(
                     'members',
                     label='Person',
-                    help_text='Standard program pages linked to a theme use the team members set on the Theme Page.',
+                    help_text='Standard program pages use the team members set on the Theme Page when this list is empty.',
                 ),
                 FieldPanel('additional_members'),
             ],
@@ -451,9 +451,11 @@ class ProjectPage(
             if theme.program_contact_email and 'program_contact_url' not in context:
                 email = quote(theme.program_contact_email, safe='@+')
                 context['program_contact_url'] = f'mailto:{email}'
-        context['program_team_members'] = list(team_members.values()) if memberships else [
-            row.member for row in self.members.filter(member__live=True).select_related('member')
-        ]
+        program_members = list(self.members.select_related('member'))
+        context['program_team_members'] = (
+            [row.member for row in program_members if row.member.live]
+            if program_members else list(team_members.values())
+        )
         context['hero_crumbs'] = crumbs
         return context
 
