@@ -88,7 +88,7 @@
     flex: 0 1 var(--width-394);
     min-width: 0;
     // Design annotation: the author rail stays in view while the article
-    // scrolls. Offset by the pinned header row so it doesn't slide under it.
+    // scrolls. Clear the pinned header and the article's visible audio bar.
     // Every author shows — no inner scroll box (Tia/Juode, BugHerd #523): the
     // #460 capped box hid rows past the fold with no cue they were there.
     // #460's ask still holds — a rail taller than the screen must not wait
@@ -99,7 +99,7 @@
     // rail pins under the header as before.
     position: sticky;
     top: min(
-      calc(var(--ds-header-pinned-height, 0px) + var(--space-24)),
+      calc(var(--ds-header-pinned-height, 0px) + var(--ds-pinbar-height, 0px) + var(--space-24)),
       calc(100vh - var(--ds-rail-h, 0px) - var(--space-24))
     );
     display: flex;

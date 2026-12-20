@@ -53,10 +53,12 @@ function boundArticlePinbar(bar, target, reading) {
           .getPropertyValue('--ds-header-pinned-height'),
       ) || 0;
     const pastTitle = target.getBoundingClientRect().bottom < offset;
-    const pastReading = reading.getBoundingClientRect().bottom <= offset + bar.offsetHeight;
+    const height = bar.offsetHeight;
+    const pastReading = reading.getBoundingClientRect().bottom <= offset + height;
     const visible = pastTitle && !pastReading;
     bar.classList.toggle(VISIBLE, visible);
     bar.toggleAttribute('inert', !visible);
+    reading.style.setProperty('--ds-pinbar-height', `${visible ? height : 0}px`);
   };
   window.addEventListener(
     'scroll',
@@ -69,6 +71,7 @@ function boundArticlePinbar(bar, target, reading) {
     { passive: true },
   );
   window.addEventListener('resize', update);
+  if ('ResizeObserver' in window) new window.ResizeObserver(update).observe(bar);
   update();
 }
 
