@@ -1,4 +1,5 @@
 import logging
+from core.models import BasicPageAbstract
 from django.db import models
 from modelcluster.fields import ParentalKey
 from publications.models import PublicationPage, PublicationListPage
@@ -118,6 +119,9 @@ class HomePage(Page):
     # only the admin panels are gone.
     content_panels = Page.content_panels + [
         FieldPanel('body'),
+    ]
+    settings_panels = Page.settings_panels + [
+        BasicPageAbstract.qr_code_panel,
     ]
 
     def get_featured_pages(self):
