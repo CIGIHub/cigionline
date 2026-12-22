@@ -42,12 +42,21 @@ body {
             }
           }
 
+          .hero-buttons {
+            display: grid;
+            gap: 0.5rem;
+            width: fit-content;
+          }
+
           .button-action {
             align-items: center;
+            justify-content: center;
+            text-align: center;
           }
 
           .subscribe-text {
             padding-top: 1em;
+            margin-bottom: 1em;
           }
         }
       }
