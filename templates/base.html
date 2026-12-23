@@ -1,4 +1,4 @@
-{% load cache static wagtailuserbar webpack_loader %}
+{% load cache static wagtailcore_tags wagtailuserbar webpack_loader %}
 <!DOCTYPE html>
 <html class="no-js" lang="en">
   <head>
@@ -95,6 +95,11 @@
     {% block header %}
       {% include "includes/header.html" %}
     {% endblock %}
+
+    {% wagtail_site as current_site %}
+    {% if current_site.site_name == "Centre for International Governance Innovation" %}
+      {% include "includes/ds_welcome_notice.html" %}
+    {% endif %}
 
     {% comment %}The bare ds-surface fallback (last branch) gives an unthemed
     main the base light tokens on a transparent ground. Without it, a module

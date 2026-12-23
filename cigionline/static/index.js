@@ -8,6 +8,7 @@ import './css/cigionline.scss';
 import addInlineVideoActions from './js/inline_video_block';
 import initAll from './js/design-system/init-all';
 import initHeader from './js/design-system/header';
+import initWelcomeNotice from './js/design-system/welcome-notice';
 
 $(function () {
   // MAIN NAVIGATION SCROLL
@@ -163,6 +164,7 @@ $(function () {
 });
 
 addInlineVideoActions();
+initWelcomeNotice();
 
 if (document.querySelector('.interactive-chart')) {
   import('./js/interactive_chart_block').then(({ default: initializeInteractiveCharts }) => {

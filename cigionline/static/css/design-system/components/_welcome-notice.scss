@@ -1,0 +1,53 @@
+.ds-welcome-notice {
+  &__inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-16);
+    padding-block: var(--space-24);
+  }
+
+  &__message {
+    @include paragraph-2;
+    color: var(--surface-text);
+    margin: 0;
+  }
+
+  &__headline {
+    @include header-4;
+    display: block;
+    margin-block-end: var(--space-4);
+
+    @media (max-width: 768px) {
+      font-size: var(--font-size-24);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
+  }
+
+  &__dismiss {
+    flex: 0 0 var(--space-40);
+    block-size: var(--space-40);
+    background: transparent;
+    color: inherit;
+    border: var(--border-divider) solid var(--surface-border);
+    font-size: var(--font-size-24);
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--surface-invert-bg);
+      color: var(--surface-invert-text);
+    }
+  }
+
+  a:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--surface-text);
+    outline-offset: 2px;
+  }
+}
