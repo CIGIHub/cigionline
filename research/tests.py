@@ -123,7 +123,7 @@ class ProgramCollaborationTests(WagtailPageTestCase):
         self.theme.save(update_fields=['program_contact_email'])
         response = self.client.get(self.program.url)
         self.assertContains(response, 'Collaborate with Us')
-        self.assertContains(response, 'We invite organizations, researchers and policymakers to collaborate with us. '
+        self.assertContains(response, 'We invite organizations, researchers and policy makers to collaborate with us. '
                             'Reach out to the program team to start a conversation:')
         self.assertContains(response, 'Email the Program Team', count=1)
         self.assertContains(response, 'href="mailto:program+team@example.com"', count=1)
