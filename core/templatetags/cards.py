@@ -150,7 +150,7 @@ def recommended_carousel(context, page, heading='Explore Recommended', count=9, 
         'main_accent_scheme': context.get('main_accent_scheme'),
         'feature': pages[0] if pages else None,
         'compact_cards': pages[1:],  # one card per slide (BugHerd #68)
-        'image_display': 'first',
+        'image_display': 'all',
         # The rail template reads `loop` (authorable on ResourceCarouselBlock);
         # these tag-driven rails have no block, so keep looping on.
         'loop': True,
