@@ -115,14 +115,14 @@ class ProgramCollaborationTests(WagtailPageTestCase):
         form_class = ThemePage.get_edit_handler().get_form_class()
         self.assertFalse(form_class.base_fields['program_contact_email'].required)
 
-        self.assertNotContains(self.client.get(self.program.url), 'Collaborate With Us')
+        self.assertNotContains(self.client.get(self.program.url), 'Collaborate with Us')
         ThemeProgram.objects.create(theme=self.theme, program=self.program)
-        self.assertNotContains(self.client.get(self.program.url), 'Collaborate With Us')
+        self.assertNotContains(self.client.get(self.program.url), 'Collaborate with Us')
 
         self.theme.program_contact_email = 'program+team@example.com'
         self.theme.save(update_fields=['program_contact_email'])
         response = self.client.get(self.program.url)
-        self.assertContains(response, 'Collaborate With Us')
+        self.assertContains(response, 'Collaborate with Us')
         self.assertContains(response, 'We invite organizations, researchers and policymakers to collaborate with us. '
                             'Reach out to the program team to start a conversation:')
         self.assertContains(response, 'Email the Program Team', count=1)
@@ -153,18 +153,18 @@ class ProgramCollaborationTests(WagtailPageTestCase):
             ThemePageMember(member=draft_member, sort_order=2),
         ]
         revision = self.theme.save_revision()
-        self.assertNotContains(self.client.get(second_program.url), 'Collaborate With Us')
+        self.assertNotContains(self.client.get(second_program.url), 'Collaborate with Us')
         revision.publish()
 
         response = self.client.get(self.program.url)
-        self.assertContains(response, 'Collaborate With Us')
+        self.assertContains(response, 'Collaborate with Us')
         self.assertContains(response, 'Program-only person')
         self.assertNotContains(response, 'First theme person')
         self.assertNotContains(response, 'Second theme person')
         self.assertNotContains(response, 'Draft theme person')
 
         response = self.client.get(second_program.url)
-        self.assertContains(response, 'Collaborate With Us')
+        self.assertContains(response, 'Collaborate with Us')
         self.assertContains(response, 'First theme person')
         self.assertContains(response, 'Second theme person')
         self.assertLess(response.content.index(b'First theme person'),
@@ -195,7 +195,7 @@ class ProgramCollaborationTests(WagtailPageTestCase):
                 self.assertContains(response, 'Team Members')
                 self.assertContains(response, 'Legacy program member')
                 self.assertNotContains(response, 'Theme collaborator')
-                self.assertNotContains(response, 'Collaborate With Us')
+                self.assertNotContains(response, 'Collaborate with Us')
                 self.assertNotContains(response, 'mailto:program@example.com')
 
 

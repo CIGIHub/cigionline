@@ -3,7 +3,7 @@
 {% if program_team_members or program_contact_url %}
   <section class="ds-surface ds-surface--light">
     <div class="ds-experts-grid ds-container">
-      {% include "includes/module_title.html" with stacked=True heading="Collaborate With Us" intro="<p>We invite organizations, researchers and policymakers to collaborate with us. Reach out to the program team to start a conversation:</p>" cta_url=program_contact_url cta_label="Email the Program Team" only %}
+      {% include "includes/module_title.html" with stacked=True heading="Collaborate <i class="fas fa-text-width    "></i>ith Us" intro="<p>We invite organizations, researchers and policymakers to collaborate with us. Reach out to the program team to start a conversation:</p>" cta_url=program_contact_url cta_label="Email the Program Team" only %}
       {% if program_team_members %}
         <div class="ds-experts-grid__grid mt-5">
           {% for member in program_team_members %}
