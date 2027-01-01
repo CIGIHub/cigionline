@@ -14,7 +14,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from modelcluster.models import get_all_child_relations
-from wagtail.models import Page, ReferenceIndex, Site
+from wagtail.models import Collection, Page, ReferenceIndex, Site
 
 from menus.models import Menu
 
@@ -24,6 +24,12 @@ FILE_MODELS = {
     "images.cigionlineimage": "file",
     "wagtaildocs.document": "file",
     "wagtailmedia.media": "file",
+}
+CUTOVER_SETTINGS = {
+    "core.headersettings": None,
+    "core.footersettings": None,
+    "core.archivesettings": ("archive_page",),
+    "core.emailformsettings": ("venue_thanks_page", "general_thanks_page"),
 }
 OMIT_PAGE_COLUMNS = {"owner_id", "locked_by_id"}
 
@@ -138,21 +144,74 @@ def object_data(model, source_pk):
 def add_dependency(model, source_pk, dependencies):
     model, stable_key, rows = object_data(model, source_pk)
     dependency_id = f"{model._meta.label_lower}:{source_pk}"
-    dependencies.setdefault(
-        dependency_id,
-        {"source_pk": str(source_pk), "stable_key": stable_key, "rows": rows},
-    )
+    if dependency_id not in dependencies:
+        dependency = {"source_pk": str(source_pk), "stable_key": stable_key, "rows": rows}
+        if stable_key["model"] in FILE_MODELS:
+            collection_id = rows[model._meta.db_table].get("collection_id")
+            if collection_id is not None:
+                collection = Collection.objects.get(pk=collection_id)
+                dependency["collection_path"] = list(
+                    collection.get_ancestors(inclusive=True).order_by("depth").values_list("name", flat=True)
+                )
+        dependencies[dependency_id] = dependency
     return dependency_id
 
 
-def reference_rows(source_pk, model, dependencies):
+def extract_references(obj, dependencies, fields=None):
+    references = []
+    for content_type, pk, model_path, content_path in ReferenceIndex._extract_references_from_object(obj):
+        if fields is not None and model_path.split(".")[0] not in fields:
+            continue
+        model = ContentType.objects.get_for_id(content_type).model_class()
+        references.append({
+            "model_path": model_path,
+            "content_path": content_path,
+            "dependency": add_dependency(model, pk, dependencies),
+        })
+    return references
+
+
+def export_site_settings(dependencies):
+    entries = []
+    for label, field_names in CUTOVER_SETTINGS.items():
+        model = apps.get_model(label)
+        fields = [
+            field for field in model._meta.concrete_fields
+            if not field.primary_key and field.name != "site"
+            and (field_names is None or field.name in field_names)
+        ]
+        for obj in model.objects.order_by("pk"):
+            site = getattr(obj, "site", None)
+            entries.append({
+                "stable_key": {"model": label},
+                "title": label,
+                "site": {
+                    "hostname": site.hostname, "port": site.port,
+                    "root_url_path": site.root_page.url_path,
+                    "is_default_site": site.is_default_site,
+                } if site else None,
+                "model_rows": {
+                    model._meta.db_table: {field.column: getattr(obj, field.attname) for field in fields}
+                },
+                "child_relations": {},
+                "references": extract_references(obj, dependencies, {field.name for field in fields}),
+            })
+    return entries
+
+
+def reference_rows(source_pk, model, dependencies, *, cutover=False):
     page_content_type = ContentType.objects.get_for_model(Page, for_concrete_model=False)
     rows = []
     references = ReferenceIndex.objects.filter(
         base_content_type=page_content_type,
         object_id=str(source_pk),
     ).select_related("to_content_type")
-    for reference in references.iterator():
+    if cutover:
+        fields = {"body"} if model._meta.label_lower == "home.homepage" else {
+            field.name for field in model._meta.concrete_fields if field.model is not Page
+        } | {rel.get_accessor_name() for rel in get_all_child_relations(model)}
+        rows = extract_references(model.objects.get(pk=source_pk), dependencies, fields)
+    for reference in (references.iterator() if not cutover else ()):
         target_model = reference.to_content_type.model_class()
         dependency_id = add_dependency(target_model, reference.to_object_id, dependencies)
         rows.append(
@@ -219,21 +278,27 @@ def many_to_many_rows(model, source_pk):
     return relations
 
 
-def export_menus(dependencies):
+def export_menus(dependencies, *, cutover=False):
     menus = []
     for menu in Menu.objects.select_related("bottom_link_page").order_by("pk"):
         items = []
         for item in menu.menu_items.select_related("link_page", "submenu").order_by(
             "sort_order", "pk"
         ):
+            link_page = item.link_page
+            if cutover and link_page and not link_page.live:
+                if menu.slug == "footer-experts-events" and link_page.url_path == "/home/about/cigi-campus/rental/":
+                    link_page = Page.objects.live().get(url_path="/home/about/cigi-campus-rentals/")
+                else:
+                    raise CommandError(f"Menu {menu.slug!r} links to unpublished page {link_page.url_path}")
             items.append(
                 {
                     "title": item.title,
                     "description": item.description,
                     "link_url": item.link_url,
                     "link_page": (
-                        add_dependency(Page, item.link_page_id, dependencies)
-                        if item.link_page_id else None
+                        add_dependency(Page, link_page.pk, dependencies)
+                        if link_page else None
                     ),
                     "submenu": item.submenu.slug if item.submenu_id else None,
                     "sort_order": item.sort_order,
@@ -266,17 +331,20 @@ def copy_files(dependencies, output_dir):
         obj = model._base_manager.get(pk=dependency["source_pk"])
         source = getattr(obj, field_name)
         relative = PurePosixPath(source.name)
-        if relative.is_absolute() or ".." in relative.parts:
+        if not source.name or relative.is_absolute() or ".." in relative.parts:
             raise CommandError(f"Unsafe storage path: {source.name}")
         destination = output_dir / "files" / Path(*relative.parts)
         destination.parent.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256()
         size = 0
-        with source.open("rb") as source_file, destination.open("wb") as output_file:
-            while chunk := source_file.read(1024 * 1024):
-                output_file.write(chunk)
-                digest.update(chunk)
-                size += len(chunk)
+        try:
+            with source.open("rb") as source_file, destination.open("wb") as output_file:
+                while chunk := source_file.read(1024 * 1024):
+                    output_file.write(chunk)
+                    digest.update(chunk)
+                    size += len(chunk)
+        except OSError as exc:
+            raise CommandError(f"Unable to bundle {dependency_id} at {source.name}: {exc}") from exc
         files.append(
             {
                 "dependency": dependency_id,
@@ -293,6 +361,11 @@ class Command(BaseCommand):
     help = "Export live pages published since a date (default: three months ago)."
 
     def add_arguments(self, parser):
+        parser.add_argument(
+            "--cutover", action="store_true",
+            help="Export only explicitly selected live pages, menus and editorial settings.",
+        )
+        parser.add_argument("--page-list", type=Path, help="File containing one Wagtail url_path per line.")
         parser.add_argument("--output", required=True, help="Output JSON manifest path.")
         parser.add_argument("--since", help="Inclusive ISO-8601 publication timestamp.")
         parser.add_argument("--months", type=int, default=3, help="Months before now (default: 3).")
@@ -319,6 +392,11 @@ class Command(BaseCommand):
             cutoff = timezone.make_aware(cutoff)
 
         included_paths = set(options["include_url_path"])
+        if options["page_list"]:
+            included_paths.update(
+                line for raw in options["page_list"].read_text().splitlines()
+                if (line := raw.strip()) and not line.startswith("#")
+            )
         found_paths = set(
             Page.objects.live()
             .filter(url_path__in=included_paths)
@@ -329,9 +407,15 @@ class Command(BaseCommand):
             raise CommandError(
                 "--include-url-path did not resolve to live pages: " + ", ".join(missing_paths)
             )
+        selection = Q(url_path__in=included_paths)
+        if options["cutover"]:
+            if not included_paths or options["since"]:
+                raise CommandError("--cutover requires --page-list or --include-url-path selections and no --since")
+        else:
+            selection |= Q(last_published_at__gte=cutoff)
         pages = list(
             Page.objects.live()
-            .filter(Q(last_published_at__gte=cutoff) | Q(url_path__in=included_paths))
+            .filter(selection)
             .order_by("last_published_at", "pk")
             .distinct()
         )
@@ -343,6 +427,8 @@ class Command(BaseCommand):
         exported_pages = []
         for page in pages:
             model = page.content_type.model_class()
+            if options["cutover"] and page.get_view_restrictions().exists():
+                raise CommandError(f"Cutover page {page.url_path} is access restricted")
             rows = model_rows(model, page.pk)
             exported_pages.append(
                 {
@@ -358,11 +444,28 @@ class Command(BaseCommand):
                     "model_rows": rows,
                     "child_relations": child_rows(model, page.pk),
                     "many_to_many": many_to_many_rows(model, page.pk),
-                    "references": reference_rows(page.pk, model, dependencies),
+                    "references": reference_rows(page.pk, model, dependencies, cutover=options["cutover"]),
                 }
             )
 
-        menus = export_menus(dependencies)
+        menus = export_menus(dependencies, cutover=options["cutover"])
+        settings = export_site_settings(dependencies) if options["cutover"] else []
+        if options["cutover"]:
+            for dependency in dependencies.values():
+                rows = dependency["rows"]
+                if "wagtailcore_page" in rows:
+                    page = rows["wagtailcore_page"]
+                    dependency["rows"] = {
+                        "wagtailcore_page": {name: page[name] for name in ("title", "url_path", "live")}
+                    }
+                elif "menus_menu" in rows:
+                    menu = rows["menus_menu"]
+                    dependency["rows"] = {"menus_menu": {name: menu[name] for name in ("name", "slug")}}
+                elif dependency["stable_key"]["model"] not in FILE_MODELS:
+                    dependency["rows"] = {}
+                else:
+                    for row in rows.values():
+                        row.pop("uploaded_by_user_id", None)
 
         output = Path(options["output"]).expanduser().resolve()
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -372,14 +475,17 @@ class Command(BaseCommand):
             "generated_at": now.isoformat(),
             "selection": {
                 "live": True,
-                "last_published_at_gte": cutoff.isoformat(),
+                "last_published_at_gte": None if options["cutover"] else cutoff.isoformat(),
                 "included_url_paths": sorted(included_paths),
             },
+            "cutover": options["cutover"],
+            "settings": settings,
             "sites": sites,
             "counts": {
                 "pages": len(exported_pages),
                 "dependencies": len(dependencies),
                 "files": len(files),
+                "settings": len(settings),
                 "menus": len(menus),
                 "menu_items": sum(len(menu["items"]) for menu in menus),
             },

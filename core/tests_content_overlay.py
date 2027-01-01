@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 from datetime import timedelta
@@ -5,17 +6,21 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import SimpleTestCase
 from django.utils import timezone
+from wagtail.models import Site
 from wagtail.test.utils import WagtailPageTestCase
 
 from core.management.commands.export_recent_pages import SCHEMA, table_columns
 from core.management.commands.import_content_overlay import (
     DEFAULT_MODELS,
     PendingPage,
+    check_bundle,
     is_approved_default_page,
     remap_references,
     resolve_dependency,
@@ -23,6 +28,7 @@ from core.management.commands.import_content_overlay import (
     target_title_variants,
 )
 from core.models import BasicPage, PrivacyNoticePage
+from core.models_settings import EmailFormSettings, FooterSettings
 from home.models import HomePage
 from menus.models import Menu, MenuItem
 
@@ -116,6 +122,36 @@ class ContentOverlayReferenceTests(SimpleTestCase):
             entry,
             {"research.projecttype:1": SimpleNamespace(pk=2)},
         )
+
+
+class ContentOverlayFileTests(SimpleTestCase):
+    def test_copies_missing_original_and_refuses_to_overwrite_different_bytes(self):
+        model = apps.get_model("images.cigionlineimage")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / "files"
+            bundle.mkdir()
+            original = b"original image bytes"
+            (bundle / "image.png").write_bytes(original)
+            storage = FileSystemStorage(location=root / "destination")
+            key = "images.cigionlineimage:1"
+            artifact = {
+                "files": [{
+                    "dependency": key,
+                    "bundle_path": "files/image.png",
+                    "size": len(original),
+                    "sha256": hashlib.sha256(original).hexdigest(),
+                }],
+                "dependencies": {key: {"stable_key": {"model": "images.cigionlineimage"}}},
+            }
+            assets = [{"dependency": key, "source": "image.png", "target": "image.png"}]
+            with patch.object(model._meta.get_field("file"), "storage", storage):
+                check_bundle(root / "manifest.json", artifact, assets, copy_missing=True)
+                self.assertEqual(Path(storage.path("image.png")).read_bytes(), original)
+                Path(storage.path("image.png")).write_bytes(b"existing different bytes")
+                with self.assertRaisesMessage(CommandError, "Target storage contains different bytes"):
+                    check_bundle(root / "manifest.json", artifact, assets, copy_missing=True)
+                self.assertEqual(Path(storage.path("image.png")).read_bytes(), b"existing different bytes")
 
 
 class ContentOverlayPageCreationTests(WagtailPageTestCase):
@@ -324,3 +360,68 @@ class ContentOverlayMenuTests(WagtailPageTestCase):
         media.refresh_from_db()
         self.assertEqual(media.menu_items.get().title, "Media Relations")
         self.assertTrue(Menu.objects.filter(pk=target_only.pk).exists())
+
+
+class CutoverOverlayTests(WagtailPageTestCase):
+    def test_transfers_published_content_settings_and_preserves_target_draft(self):
+        home = HomePage.objects.get()
+        site = Site.objects.get(is_default_site=True)
+        user = get_user_model().objects.create_user(username="cutover-test")
+        page = home.add_child(instance=BasicPage(title="Published source", slug="cutover-page"))
+        page.save_revision(user=user).publish()
+        child = page.add_child(instance=BasicPage(title="Published child", slug="child"))
+        child.save_revision(user=user).publish()
+        page.title = "Unpublished source"
+        page.save_revision(user=user)
+        FooterSettings.objects.create(site=site, organization_name="v3 footer")
+        EmailFormSettings.objects.create(site=site, recipients_raw="source@example.com", venue_thanks_page=page)
+
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            report = Path(directory) / "apply.json"
+            call_command(
+                "export_recent_pages", "--cutover", "--include-url-path", page.url_path,
+                "--include-url-path", child.url_path, "--output", str(manifest),
+            )
+            artifact = json.loads(manifest.read_text())
+            self.assertCountEqual(
+                [entry["title"] for entry in artifact["pages"]],
+                ["Published source", "Published child"],
+            )
+            child.delete()
+            self.assertNotIn("source@example.com", manifest.read_text())
+
+            page.refresh_from_db()
+            page.title = "Production live"
+            page.save_revision(user=user).publish()
+            page.title = "Production draft"
+            page.save_revision(user=user)
+            EmailFormSettings.objects.filter(site=site).update(
+                recipients_raw="production@example.com",
+                venue_thanks_page=None,
+            )
+            FooterSettings.objects.filter(site=site).update(organization_name="Production footer")
+
+            arguments = [
+                "--artifact", str(manifest), "--user", user.username, "--report", str(report),
+                "--create-missing-pages",
+            ]
+            call_command("import_content_overlay", *arguments)
+            page.refresh_from_db()
+            self.assertEqual(page.title, "Production live")
+            call_command("import_content_overlay", *arguments, "--apply")
+            page.refresh_from_db()
+            self.assertEqual(page.title, "Published source")
+            self.assertEqual(page.numchild, 1)
+            self.assertTrue(page.get_children().get(slug="child").live)
+            self.assertEqual(page.get_latest_revision_as_object().title, "Production draft")
+            self.assertNotEqual(page.latest_revision_id, page.live_revision_id)
+            self.assertEqual(FooterSettings.objects.get(site=site).organization_name, "v3 footer")
+            settings = EmailFormSettings.objects.get(site=site)
+            self.assertEqual(settings.recipients_raw, "production@example.com")
+            self.assertEqual(settings.venue_thanks_page_id, page.pk)
+
+            revision_count = page.revisions.count()
+            call_command("import_content_overlay", *arguments, "--apply")
+            self.assertEqual(page.revisions.count(), revision_count)
+            self.assertEqual(json.loads(report.read_text())["pages"][0]["action"], "unchanged")

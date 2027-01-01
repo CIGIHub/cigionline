@@ -9,16 +9,18 @@ from types import SimpleNamespace
 
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.files import File
 from django.core.management.base import BaseCommand, CommandError
-from django.db import models, transaction
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 from modelcluster.models import get_all_child_relations
+from wagtail.contrib.redirects.models import Redirect
 from wagtail.fields import StreamField
-from wagtail.models import Page
-from wagtail.models import Collection
+from wagtail.models import Collection, Locale, Page, Site
 
 from menus.models import Menu, MenuItem
 
-from .export_recent_pages import SCHEMA
+from .export_recent_pages import CUTOVER_SETTINGS, FILE_MODELS, SCHEMA
 
 
 DEFAULT_MODELS = {
@@ -32,6 +34,24 @@ DEFAULT_MODELS = {
     "research.themepage",
     "subscribe.subscribepage",
 }
+CUTOVER_MODELS = DEFAULT_MODELS | {
+    "core.facilityrentalspage",
+    "multimedia.multimedialistpage",
+    "research.researchlandingpage",
+    "research.themelistpage",
+    "publications.publicationlistpage",
+}
+REUSED_PROJECT_PATHS = {
+    "/home/programs/governance-of-digital-money-and-assets/": "/home/activities/digital-assets-in-a-deglobalized-world/",
+    "/home/programs/multilateral-and-institutional-reform/": "/home/programs/global-economic-scenarios/",
+}
+REPLACE_LEGACY_PATHS = {"/home/privacy-policy/", "/home/about/human-analysis-standard/"}
+
+
+class MissingPage(CommandError):
+    pass
+
+
 PAGE_FIELDS = {"title", "draft_title", "seo_title", "search_description", "show_in_menus"}
 PROJECT_TARGET_TITLES = {
     "AI for Governance": ("AI for Governance", "AI Empowerment for a Prosperous Future"),
@@ -99,26 +119,39 @@ def target_title_variants(model_label, title):
     return PAGE_TITLE_ALIASES.get((model_label, title), (title,))
 
 
-def resolve_page(entry):
+def resolve_page(entry, *, cutover=False):
     key = entry["stable_key"]
     model = apps.get_model(key["model"])
-    if key.get("drupal_node_id") is not None and hasattr(model, "drupal_node_id"):
-        matches = model.objects.filter(drupal_node_id=key["drupal_node_id"])
+    if cutover and key["model"] == "research.projectpage" and entry["url_path"] in REUSED_PROJECT_PATHS:
+        matches = model.objects.filter(url_path=REUSED_PROJECT_PATHS[entry["url_path"]])
+        if not matches.exists():
+            raise CommandError(f"Missing production project to reuse for {entry['url_path']}")
+        if Page.objects.filter(url_path=entry["url_path"]).exists():
+            raise CommandError(f"Reused project also has a target page at {entry['url_path']}")
     else:
         matches = model.objects.filter(url_path=entry["url_path"])
+        if key.get("drupal_node_id") is not None and hasattr(model, "drupal_node_id"):
+            by_drupal = model.objects.filter(drupal_node_id=key["drupal_node_id"])
+            exact = by_drupal.filter(url_path=entry["url_path"])
+            matches = exact if cutover and exact.exists() else by_drupal
+        if cutover and not matches.exists() and entry["url_path"] == "/home/privacy-policy-legacy/":
+            matches = model.objects.filter(url_path="/home/privacy-policy/")
 
-    if not matches.exists():
+    if not matches.exists() and not cutover:
         matches = model.objects.filter(
             title__in=target_title_variants(key["model"], page_title(entry))
         )
 
+    if cutover and entry.get("locale"):
+        matches = matches.filter(locale__language_code=entry["locale"])
     found = list(matches.order_by("pk")[:2])
-    if len(found) > 1:
+    if len(found) > 1 and not cutover:
         path_matches = [page for page in found if page.url_path == entry["url_path"]]
         if len(path_matches) == 1:
             return path_matches[0]
     if len(found) != 1:
-        raise CommandError(
+        error = CommandError if found else MissingPage
+        raise error(
             f"{entry['title']!r} ({entry['url_path']}): expected one target {key['model']}, "
             f"found {len(found)}"
         )
@@ -135,6 +168,8 @@ def resolve_dependency(
     create_missing_assets=False,
     create_missing_pages=False,
     pending_pages=None,
+    *,
+    cutover=False,
 ):
     key = dependency["stable_key"]
     model = apps.get_model(key["model"])
@@ -150,8 +185,10 @@ def resolve_dependency(
         if pending_pages is not None and identity in pending_pages:
             return pending_pages[identity]
         try:
-            return resolve_page(entry)
-        except CommandError:
+            return resolve_page(entry, cutover=cutover)
+        except MissingPage:
+            if cutover:
+                raise
             title_matches = list(
                 model.objects.filter(
                     title__in=target_title_variants(key["model"], entry["title"])
@@ -177,7 +214,7 @@ def resolve_dependency(
         else:
             matches = model._base_manager.filter(file=key["file"])
         if not matches.exists() and create_missing_assets:
-            return PendingAsset(model, dependency)
+            return PendingAsset(model, dependency, cutover=cutover)
     else:
         filters = {
             name: key[name]
@@ -197,8 +234,16 @@ def resolve_dependency(
 
 
 class PendingAsset(SimpleNamespace):
-    def __init__(self, model, dependency):
+    def __init__(self, model, dependency, *, cutover=False):
         super().__init__(model=model, dependency=dependency, pk=int(dependency["source_pk"]))
+        self.collection = None
+        if cutover and "collection_path" in dependency:
+            for name in dependency["collection_path"]:
+                candidates = self.collection.get_children() if self.collection else Collection.get_root_nodes()
+                matches = list(candidates.filter(name=name)[:2])
+                if len(matches) != 1:
+                    raise CommandError(f"Cannot map asset collection {dependency['collection_path']}")
+                self.collection = matches[0]
 
     def create(self):
         row = self.dependency["rows"][self.model._meta.db_table]
@@ -207,7 +252,7 @@ class PendingAsset(SimpleNamespace):
             if field.primary_key or field.name == "uploaded_by_user":
                 continue
             if field.name == "collection":
-                values[field.attname] = Collection.get_first_root_node().pk
+                values[field.attname] = (self.collection or Collection.get_first_root_node()).pk
                 continue
             if field.column in row:
                 values[field.attname if field.is_relation else field.name] = row[field.column]
@@ -215,7 +260,7 @@ class PendingAsset(SimpleNamespace):
 
 
 class PendingPage(SimpleNamespace):
-    def __init__(self, model, entry):
+    def __init__(self, model, entry, *, cutover=False):
         super().__init__(
             model=model,
             entry=entry,
@@ -223,6 +268,7 @@ class PendingPage(SimpleNamespace):
             title=entry["title"],
             url_path=entry["url_path"],
             created=None,
+            cutover=cutover,
         )
 
     def validate(self, pending_pages):
@@ -239,6 +285,8 @@ class PendingPage(SimpleNamespace):
             raise CommandError(
                 f"{self.entry['title']!r}: multiple pages already use {self.entry['url_path']!r}"
             )
+        if conflicts and self.cutover and self.url_path not in REPLACE_LEGACY_PATHS:
+            raise CommandError(f"Unapproved page type conflict at {self.url_path}")
         if conflicts and conflicts[0].numchild:
             raise CommandError(
                 f"Cannot move conflicting page {conflicts[0].title!r}: it has child pages"
@@ -279,8 +327,11 @@ class PendingPage(SimpleNamespace):
             live=False,
             has_unpublished_changes=True,
         )
+        if self.cutover:
+            page.locale = Locale.objects.get(language_code=self.entry["locale"])
+            if not self.model.can_exist_under(parent):
+                raise CommandError(f"Cannot create {self.model._meta.label} under {parent.url_path}")
         parent.add_child(instance=page)
-        page.save_revision(user=user, log_action=True)
         self.created = page
         return page
 
@@ -306,8 +357,9 @@ def move_to_legacy_path(page, parent, user):
         specific.save_revision(user=user, log_action=True).publish()
 
 
-def set_json_reference(value, path, target_pk):
+def set_json_reference(value, path, target_pk, *, transform=None):
     tokens = path.split(".")
+    update = transform or (lambda current: target_pk)
     current = value
     for index, token in enumerate(tokens):
         last = index == len(tokens) - 1
@@ -318,7 +370,7 @@ def set_json_reference(value, path, target_pk):
             )
             if item is not None:
                 if last:
-                    item["value"] = target_pk
+                    item["value"] = update(item["value"])
                     return
                 # A reindexed Program Grid can point to the nested chooser
                 # while its saved list item still contains only the page ID.
@@ -330,14 +382,14 @@ def set_json_reference(value, path, target_pk):
                 continue
             if token.isdigit() and int(token) < len(current):
                 if last:
-                    current[int(token)] = target_pk
+                    current[int(token)] = update(current[int(token)])
                     return
                 current = current[int(token)]
                 continue
             raise CommandError(f"Cannot find list item {token!r} in reference path {path!r}")
         if isinstance(current, dict) and token in current:
             if last:
-                current[token] = target_pk
+                current[token] = update(current[token])
                 return
             current = current[token]
             continue
@@ -345,12 +397,22 @@ def set_json_reference(value, path, target_pk):
     raise CommandError(f"Empty reference path {path!r}")
 
 
-def replace_rich_text_reference(value, source_pk, target_pk):
-    pattern = re.compile(rf"(\bid\s*=\s*['\"]){re.escape(str(source_pk))}(['\"])")
-    replaced, count = pattern.subn(rf"\g<1>{target_pk}\2", value)
-    if count == 0:
-        raise CommandError(f"Could not find rich-text reference id={source_pk}")
-    return replaced
+def replace_rich_text_references(value, references):
+    tag_pattern = re.compile(r"<(?:a|embed)\b[^>]*>")
+    type_pattern = re.compile(r"""\b(?:linktype|embedtype)=["']([^"']+)["']""")
+    id_pattern = re.compile(r"""(\bid=["'])(\d+)(["'])""")
+
+    def replace_tag(match):
+        tag = match.group()
+        kind = type_pattern.search(tag)
+        if not kind:
+            return tag
+        return id_pattern.sub(
+            lambda item: item[1] + str(references.get((kind[1], item[2]), item[2])) + item[3],
+            tag,
+        )
+
+    return tag_pattern.sub(replace_tag, value)
 
 
 def find_model_row(entry, column):
@@ -361,62 +423,86 @@ def find_model_row(entry, column):
 
 
 def remap_references(entry, resolved_dependencies):
+    model = apps.get_model(entry["stable_key"]["model"])
+    rich_text = {}
     for reference in entry["references"]:
-        if reference["model_path"] in PRESERVED_MANY_TO_MANY.get(entry["stable_key"]["model"], set()):
+        if reference["model_path"] in PRESERVED_MANY_TO_MANY.get(model._meta.label_lower, set()):
             continue
         dependency = reference["dependency"]
+        source = entry["_dependencies"][dependency]
         target_pk = resolved_dependencies[dependency].pk
-        source_pk = entry["_dependencies"][dependency]["source_pk"]
         parts = reference["content_path"].split(".")
-        field_name = parts[0]
+        field_name = parts.pop(0)
 
         child = entry["child_relations"].get(field_name)
         if child is not None:
-            source_child_pk, child_field_name = parts[1], parts[-1]
+            source_child_pk = parts.pop(0)
             row = next((row for row in child["rows"] if str(row.get("id")) == source_child_pk), None)
             if row is None:
                 raise CommandError(f"Missing child {field_name}.{source_child_pk}")
-            child_model = apps.get_model(child["model"])
-            field = child_model._meta.get_field(child_field_name)
-            row[field.column] = target_pk
-            continue
+            field = apps.get_model(child["model"])._meta.get_field(parts.pop(0))
+        else:
+            field = model._meta.get_field(field_name)
+            if field.many_to_many:
+                continue
+            row = find_model_row(entry, field.column)
 
-        model = apps.get_model(entry["stable_key"]["model"])
-        field = model._meta.get_field(field_name)
-        if field.many_to_many:
-            continue
-        row = find_model_row(entry, field.column)
         raw = row[field.column]
         if isinstance(field, StreamField):
-            data = json.loads(raw) if isinstance(raw, str) else raw
-            set_json_reference(data, ".".join(parts[1:]), target_pk)
-            row[field.column] = data
-        elif hasattr(field, "extract_references") and isinstance(raw, str):
-            row[field.column] = replace_rich_text_reference(raw, source_pk, target_pk)
+            if isinstance(raw, str):
+                row[field.column] = json.loads(raw)
+            if parts[-1] != "":
+                set_json_reference(row[field.column], ".".join(parts), target_pk)
+                continue
         elif field.is_relation and field.many_to_one:
             row[field.column] = target_pk
-        else:
+            continue
+        elif not hasattr(field, "extract_references"):
             raise CommandError(f"Unsupported reference field {model._meta.label}.{field_name}")
 
+        kind = FILE_MODELS.get(source["stable_key"]["model"])
+        if kind:
+            kind = {"images.cigionlineimage": "image", "wagtaildocs.document": "document"}.get(
+                source["stable_key"]["model"]
+            )
+        elif issubclass(apps.get_model(source["stable_key"]["model"]), Page):
+            kind = "page"
+        if kind is None:
+            raise CommandError(f"Unsupported rich text dependency {dependency}")
+        path = ".".join(parts).rstrip(".")
+        _, replacements = rich_text.setdefault((id(row), field.column, path), (row, {}))
+        replacements[(kind, source["source_pk"])] = target_pk
 
-def assign_page_fields(target, entry):
+    for (_, column, path), (row, replacements) in rich_text.items():
+        if path:
+            set_json_reference(
+                row[column], path, None,
+                transform=lambda value: replace_rich_text_references(value, replacements),
+            )
+        else:
+            row[column] = replace_rich_text_references(row[column], replacements)
+
+
+def assign_page_fields(target, entry, *, cutover=False):
     changed = []
     model = type(target)
     label = model._meta.label_lower
     for field in model._meta.concrete_fields:
         if field.primary_key or field.auto_created or getattr(field.remote_field, "parent_link", False):
             continue
-        if label == "home.homepage" and field.name != "body":
+        if label == "home.homepage" and field.model is not Page and field.name != "body":
             continue
-        if field.model is Page and field.name not in PAGE_FIELDS:
+        if field.model is Page and (field.name not in PAGE_FIELDS or (cutover and field.name == "draft_title")):
             continue
         row = next((row for row in entry["model_rows"].values() if field.column in row), None)
         if row is None:
             continue
         value = row[field.column]
-        if isinstance(field, StreamField) and isinstance(value, str):
-            value = json.loads(value)
-        attribute = field.attname if field.is_relation and field.many_to_one else field.name
+        if field.is_relation and field.many_to_one:
+            attribute = field.attname
+        else:
+            attribute = field.name
+            value = field.to_python(value)
         if getattr(target, attribute) != value:
             setattr(target, attribute, value)
             changed.append(field.name)
@@ -508,43 +594,186 @@ def prepare_menu_import(menu_entries):
 
 
 def import_menus(menu_entries, targets, resolved_dependencies):
+    pending_items = []
     for entry in menu_entries:
         identity = menu_identity(entry)
         menu = targets[identity] or Menu(slug=entry["slug"])
-        menu.name = entry["name"]
-        menu.bottom_link_label = entry.get("bottom_link_label", "")
-        menu.bottom_link_url = entry.get("bottom_link_url", "")
         dependency_id = entry.get("bottom_link_page")
-        menu.bottom_link_page = resolved_dependencies.get(dependency_id) if dependency_id else None
-        menu.save()
+        fields = {
+            "name": entry["name"],
+            "bottom_link_label": entry.get("bottom_link_label", ""),
+            "bottom_link_url": entry.get("bottom_link_url", ""),
+            "bottom_link_page_id": resolved_dependencies[dependency_id].pk if dependency_id else None,
+        }
+        if menu.pk is None or any(getattr(menu, field) != value for field, value in fields.items()):
+            for field, value in fields.items():
+                setattr(menu, field, value)
+            menu.save()
         targets[identity] = menu
+        pending_items.append((entry, menu))
 
-    targets_by_slug = {
-        entry["slug"]: targets[menu_identity(entry)]
-        for entry in menu_entries
-        if entry.get("slug")
+    submenu_ids = {
+        slug: menu.pk for (kind, slug), menu in targets.items() if kind == "slug"
     }
+    for entry, menu in pending_items:
+        items = [
+            {
+                "title": item["title"],
+                "description": item.get("description", ""),
+                "link_url": item.get("link_url", ""),
+                "link_page_id": resolved_dependencies[item["link_page"]].pk if item.get("link_page") else None,
+                "submenu_id": submenu_ids.get(item.get("submenu")),
+                "sort_order": item.get("sort_order"),
+            }
+            for item in entry.get("items", [])
+        ]
+        fields = ("title", "description", "link_url", "link_page_id", "submenu_id", "sort_order")
+        if list(menu.menu_items.order_by("sort_order", "pk").values(*fields)) != items:
+            menu.menu_items.all().delete()
+            MenuItem.objects.bulk_create([MenuItem(menu=menu, **item) for item in items])
 
-    for entry in menu_entries:
-        menu = targets[menu_identity(entry)]
-        menu.menu_items.all().delete()
-        MenuItem.objects.bulk_create(
-            [
-                MenuItem(
-                    menu=menu,
-                    title=item["title"],
-                    description=item.get("description", ""),
-                    link_url=item.get("link_url", ""),
-                    link_page=(
-                        resolved_dependencies[item["link_page"]]
-                        if item.get("link_page")
-                        else None
-                    ),
-                    submenu=targets_by_slug.get(item.get("submenu")),
-                    sort_order=item.get("sort_order"),
-                )
-                for item in entry.get("items", [])
-            ]
+
+def settings_targets(entries):
+    targets = []
+    seen = set()
+    for entry in entries:
+        label = entry["stable_key"]["model"]
+        if label not in CUTOVER_SETTINGS:
+            raise CommandError(f"Unsupported cutover setting {label}")
+        model = apps.get_model(label)
+        scope = entry["site"]
+        site = None
+        if scope:
+            identity = {"hostname": scope["hostname"], "port": scope["port"]}
+            site = Site.objects.filter(**identity).first()
+            if site is None:
+                root = Page.objects.get(url_path=scope["root_url_path"])
+                site = Site(**identity, root_page=root)
+            elif site.root_page.url_path != scope["root_url_path"]:
+                raise CommandError(f"Site root mismatch for {site.hostname}")
+        key = (label, scope["hostname"], scope["port"]) if scope else (label,)
+        if key in seen:
+            raise CommandError(f"Duplicate cutover setting {key}")
+        seen.add(key)
+        targets.append((entry, model, site))
+    return targets
+
+
+def import_settings(targets, resolved_dependencies, dependencies):
+    sites = {}
+    changes = []
+    for entry, model, site in targets:
+        entry["_dependencies"] = dependencies
+        remap_references(entry, resolved_dependencies)
+        fields = CUTOVER_SETTINGS[model._meta.label_lower]
+        scope = {}
+        if site is not None:
+            key = (site.hostname, site.port)
+            if key not in sites:
+                if site.pk is None:
+                    site.save()
+                sites[key] = site
+            scope["site"] = sites[key]
+        target = model.objects.filter(**scope).first() or model(**scope)
+        changed = []
+        for field in model._meta.concrete_fields:
+            if field.primary_key or field.name == "site" or (fields is not None and field.name not in fields):
+                continue
+            row = entry["model_rows"][model._meta.db_table]
+            if getattr(target, field.attname) != row[field.column]:
+                setattr(target, field.attname, row[field.column])
+                changed.append(field.name)
+        if changed or target.pk is None:
+            target.save()
+        changes.append({"model": model._meta.label_lower, "site": site.hostname if site else None, "fields": changed})
+    return changes
+
+
+def relation_values(target, entry, source_to_target):
+    children = {}
+    many = {}
+    label = target._meta.label_lower
+    if label == "home.homepage":
+        return children, many
+    for relation in get_all_child_relations(type(target)):
+        name = relation.get_accessor_name()
+        fields = [field.attname for field in relation.related_model._meta.concrete_fields
+                  if not field.primary_key and field != relation.field]
+        rows = entry["child_relations"].get(name, {}).get("rows", [])
+        columns = {field.attname: field.column for field in relation.related_model._meta.concrete_fields}
+        wanted = [{field: row[columns[field]] for field in fields} for row in rows]
+        order = ["sort_order", "pk"] if "sort_order" in fields else ["pk"]
+        current = list(getattr(target, name).all().order_by(*order).values(*fields))
+        if current != wanted:
+            children[name] = wanted
+    for field in target._meta.many_to_many:
+        if field.auto_created or field.name in PRESERVED_MANY_TO_MANY.get(label, set()):
+            continue
+        column = field.m2m_reverse_name()
+        rows = entry["many_to_many"].get(field.name, {}).get("rows", [])
+        wanted = {source_to_target[(field.related_model._meta.label_lower, str(row[column]))] for row in rows}
+        if field.name == "merged_programs":
+            # The source can point to the original production page that this overlay reuses.
+            wanted.discard(target.pk)
+        current = set(getattr(target, field.name).all().values_list("pk", flat=True))
+        if current != wanted:
+            many[field.name] = wanted
+    return children, many
+
+
+def file_digest(stream):
+    digest = hashlib.sha256()
+    size = 0
+    while chunk := stream.read(1024 * 1024):
+        digest.update(chunk)
+        size += len(chunk)
+    return size, digest.hexdigest()
+
+
+def check_bundle(artifact_path, artifact, assets, *, copy_missing=False):
+    artifact_path = artifact_path.resolve()
+    bundle = {entry["dependency"]: entry for entry in artifact.get("files", [])}
+    missing = []
+    for asset in assets:
+        dependency = asset["dependency"]
+        entry = bundle.get(dependency)
+        if entry is None:
+            raise CommandError(f"File bundle is missing {dependency}")
+        source = (artifact_path.parent / entry["bundle_path"]).resolve()
+        if not source.is_relative_to(artifact_path.parent / "files") or not source.is_file():
+            raise CommandError(f"Invalid bundled path for {dependency}")
+        expected = (entry["size"], entry["sha256"])
+        with source.open("rb") as stream:
+            if file_digest(stream) != expected:
+                raise CommandError(f"Bundle checksum mismatch for {asset['source']}")
+        label = artifact["dependencies"][dependency]["stable_key"]["model"]
+        storage = apps.get_model(label)._meta.get_field(FILE_MODELS[label]).storage
+        name = asset["target"]
+        if not storage.exists(name):
+            missing.append((source, storage, name, expected))
+            asset["storage"] = "missing"
+            continue
+        with storage.open(name, "rb") as stream:
+            if file_digest(stream) != expected:
+                raise CommandError(f"Target storage contains different bytes at {name}")
+        asset["storage"] = "verified"
+
+    if copy_missing:
+        for source, storage, name, expected in missing:
+            if not storage.exists(name):
+                with source.open("rb") as stream:
+                    saved_name = storage.save(name, File(stream))
+                if saved_name != name:
+                    raise CommandError(f"Storage wrote {saved_name} instead of {name}")
+            with storage.open(name, "rb") as stream:
+                if file_digest(stream) != expected:
+                    raise CommandError(f"Copied file checksum mismatch for {name}")
+        for asset in assets:
+            asset["storage"] = "verified"
+    elif missing:
+        raise CommandError(
+            f"{len(missing)} required originals are missing from target storage. "
+            "Transfer the verified originals or apply with --copy-missing-files."
         )
 
 
@@ -552,6 +781,12 @@ class Command(BaseCommand):
     help = "Import an allow-listed content overlay (dry-run by default)."
 
     def add_arguments(self, parser):
+        parser.add_argument("--check-files", action="store_true", help="Verify bundled and target originals.")
+        parser.add_argument(
+            "--copy-missing-files", action="store_true",
+            help="Verify originals and copy missing files before applying the database overlay.",
+        )
+        parser.add_argument("--report", help="Write a JSON report of the overlay.")
         parser.add_argument("--artifact", required=True)
         parser.add_argument("--model", action="append", dest="models", help="Page model to import; repeatable.")
         parser.add_argument(
@@ -579,13 +814,18 @@ class Command(BaseCommand):
         parser.add_argument("--apply", action="store_true", help="Publish changes (default: dry-run).")
 
     def handle(self, *args, **options):
+        if options["copy_missing_files"] and not options["apply"]:
+            raise CommandError("--copy-missing-files requires --apply")
         artifact_path = Path(options["artifact"]).expanduser().resolve()
         artifact = json.loads(artifact_path.read_text())
         if artifact.get("schema") != SCHEMA:
             raise CommandError(f"Unsupported artifact schema: {artifact.get('schema')!r}")
         expected_hash = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
-        use_default_models = not options["models"]
-        allowed_models = set(options["models"] or DEFAULT_MODELS)
+        cutover = artifact.get("cutover", False)
+        use_default_models = not options["models"] and not cutover
+        allowed_models = CUTOVER_MODELS if cutover else set(options["models"] or DEFAULT_MODELS)
+        if cutover and (options["models"] or options["page_url_path"]):
+            raise CommandError("Make page selections when exporting the cutover artifact")
         revision_user = None
         if options["apply"]:
             if not options["user"]:
@@ -613,15 +853,18 @@ class Command(BaseCommand):
             if requested_paths and source["url_path"] not in requested_paths:
                 continue
             if source["stable_key"]["model"] not in allowed_models:
+                if cutover:
+                    raise CommandError(f"Page type is outside the cutover scope: {source['url_path']}")
                 continue
             if use_default_models and not is_approved_default_page(source):
                 continue
-            if source["stable_key"]["model"] == "research.projectpage" and page_title(source) in SUPERSEDED_PROJECT_TITLES:
+            if not cutover and source["stable_key"]["model"] == "research.projectpage" and page_title(source) in SUPERSEDED_PROJECT_TITLES:
                 skipped.append(source["title"])
                 continue
             selected.append(copy.deepcopy(source))
 
-        menu_entries = copy.deepcopy(artifact.get("menus", [])) if options["import_menus"] else []
+        site_targets = settings_targets(artifact.get("settings", [])) if cutover else []
+        menu_entries = copy.deepcopy(artifact.get("menus", [])) if cutover or options["import_menus"] else []
         if options["import_menus"] and "menus" not in artifact:
             raise CommandError("Artifact does not contain menus")
         menu_targets = prepare_menu_import(menu_entries) if menu_entries else {}
@@ -632,17 +875,23 @@ class Command(BaseCommand):
         pending_pages = {}
         for source in selected:
             try:
-                target = resolve_page(source)
-            except CommandError as exc:
-                if options["create_missing_pages"] and source["stable_key"]["model"] == "core.basicpage":
+                target = resolve_page(source, cutover=cutover)
+            except MissingPage as exc:
+                if options["create_missing_pages"] and (cutover or source["stable_key"]["model"] == "core.basicpage"):
                     identity = (source["stable_key"]["model"], source["url_path"])
                     target = pending_pages.setdefault(
                         identity,
-                        PendingPage(apps.get_model(source["stable_key"]["model"]), source),
+                        PendingPage(apps.get_model(source["stable_key"]["model"]), source, cutover=cutover),
                     )
                 else:
                     errors.append(str(exc))
                     continue
+            except CommandError as exc:
+                errors.append(str(exc))
+                continue
+            if cutover and not isinstance(target, PendingPage) and target.get_view_restrictions().exists():
+                errors.append(f"Target page is access restricted: {target.url_path}")
+                continue
             if target.pk in target_sources:
                 errors.append(
                     f"source collision: {target_sources[target.pk]!r} and {source['title']!r} both map to target {target.pk}"
@@ -667,16 +916,29 @@ class Command(BaseCommand):
             ]
             if dependency_id
         )
+        needed.update(reference["dependency"] for entry, _, _ in site_targets for reference in entry["references"])
         resolved_dependencies = {}
+        menu_dependencies = {}
         source_to_target = {}
         for dependency_id in sorted(needed):
             dependency = artifact["dependencies"][dependency_id]
+            model_label = dependency["stable_key"]["model"]
+            if cutover and model_label == "menus.menu":
+                row = dependency["rows"]["menus_menu"]
+                identity = menu_identity(row)
+                if identity in menu_targets:
+                    menu_dependencies[dependency_id] = identity
+                    resolved_dependencies[dependency_id] = menu_targets[identity] or SimpleNamespace(
+                        pk=-int(dependency["source_pk"])
+                    )
+                    continue
             try:
                 target = resolve_dependency(
                     dependency,
                     options["create_missing_assets"],
                     options["create_missing_pages"],
                     pending_pages,
+                    cutover=cutover,
                 )
             except CommandError as exc:
                 errors.append(str(exc))
@@ -702,16 +964,38 @@ class Command(BaseCommand):
             validation_source["_dependencies"] = artifact["dependencies"]
             remap_references(validation_source, resolved_dependencies)
 
+        report = {
+            "artifact_sha256": expected_hash,
+            "applied": options["apply"],
+            "pages": [],
+            "menus": [entry["slug"] or entry["name"] for entry in menu_entries],
+            "settings": [],
+            "assets": [],
+        }
+        for dependency_id, target in sorted(resolved_dependencies.items()):
+            dependency = artifact["dependencies"][dependency_id]
+            if dependency["stable_key"]["model"] in FILE_MODELS:
+                report["assets"].append({
+                    "dependency": dependency_id,
+                    "source": dependency["stable_key"]["file"],
+                    "target": dependency["stable_key"]["file"] if isinstance(target, PendingAsset) else target.file.name,
+                    "create_metadata": isinstance(target, PendingAsset),
+                })
+
+        def write_report():
+            if options["report"]:
+                Path(options["report"]).write_text(json.dumps(report, indent=2, cls=DjangoJSONEncoder) + "\n")
+
         self.stdout.write(f"artifact sha256: {expected_hash}")
         self.stdout.write(f"selected: {len(selected)}; superseded source pages skipped: {len(skipped)}")
         self.stdout.write(
             f"missing asset metadata to create: "
             f"{sum(isinstance(target, PendingAsset) for target in resolved_dependencies.values())}"
         )
-        self.stdout.write(f"missing BasicPages to create: {len(pending_pages)}")
+        self.stdout.write(f"missing pages to create: {len(pending_pages)}")
         for pending in sorted(pending_pages.values(), key=lambda page: page.url_path):
             self.stdout.write(
-                f"create missing BasicPage {pending.title} ({pending.url_path})"
+                f"create missing {pending.model._meta.label} {pending.title} ({pending.url_path})"
             )
         if menu_entries:
             self.stdout.write(
@@ -721,14 +1005,30 @@ class Command(BaseCommand):
             )
         for source in selected:
             target = page_targets[source["source_pk"]]
+            report["pages"].append({
+                "source": source["url_path"],
+                "target": target.url_path,
+                "action": "create" if isinstance(target, PendingPage) else "review",
+                "target_has_draft": getattr(target, "has_unpublished_changes", False),
+            })
             self.stdout.write(
                 f"update {source['title']} ({source['url_path']}) -> "
                 f"{target.title} ({target.url_path}, pk={target.pk})"
             )
         if not options["apply"]:
+            report["settings"] = [
+                {"model": model._meta.label_lower, "site": site.hostname if site else None}
+                for _, model, site in site_targets
+            ]
+            write_report()
+            if options["check_files"]:
+                check_bundle(artifact_path, artifact, report["assets"])
+                write_report()
             self.stdout.write(self.style.WARNING("Dry run — pass --apply to publish changes."))
             return
 
+        if options["check_files"] or options["copy_missing_files"]:
+            check_bundle(artifact_path, artifact, report["assets"], copy_missing=options["copy_missing_files"])
         with transaction.atomic():
             created_pages = {
                 identity: pending.create(pending_pages, revision_user)
@@ -760,18 +1060,65 @@ class Command(BaseCommand):
                     if source["source_pk"] == source_pk
                 )
                 source_to_target[(source_model, str(source_pk))] = target.pk
-            for source in selected:
+            if menu_entries:
+                import_menus(menu_entries, menu_targets, resolved_dependencies)
+            for dependency_id, identity in menu_dependencies.items():
+                resolved_dependencies[dependency_id] = menu_targets[identity]
+            published = 0
+            for source, page_report in zip(selected, report["pages"]):
                 source = copy.deepcopy(source)
                 source["_dependencies"] = artifact["dependencies"]
                 remap_references(source, resolved_dependencies)
                 target = page_targets[source["source_pk"]]
-                assign_page_fields(target, source)
-                replace_child_relations(target, source)
-                replace_many_to_many(target, source, source_to_target)
+                if cutover:
+                    # Creating child pages can change the parent counters since preflight.
+                    target.refresh_from_db()
+                    fields = assign_page_fields(target, source, cutover=True)
+                    children, many = relation_values(target, source, source_to_target)
+                    page_report["fields"] = fields + sorted(children) + sorted(many)
+                    if not fields and not children and not many and target.live:
+                        page_report["action"] = "unchanged"
+                        continue
+                    draft = None
+                    if target.current_workflow_state or target.revisions.filter(approved_go_live_at__isnull=False).exists():
+                        raise CommandError(f"Resolve scheduled publishing or moderation at {target.url_path}")
+                    if target.has_unpublished_changes and page_report["action"] != "create":
+                        latest = target.get_latest_revision()
+                        if latest is not None and latest.pk != target.live_revision_id:
+                            draft = latest
+                    for name, rows in children.items():
+                        manager = getattr(target, name)
+                        manager.set([manager.model(**row) for row in rows])
+                    for name, pks in many.items():
+                        getattr(target, name).set(pks)
+                else:
+                    assign_page_fields(target, source)
+                    replace_child_relations(target, source)
+                    replace_many_to_many(target, source, source_to_target)
                 target.save_revision(user=revision_user, log_action=True).publish()
-            if menu_entries:
-                import_menus(menu_entries, menu_targets, resolved_dependencies)
+                if cutover and draft:
+                    restored = draft.as_object().save_revision(
+                        user=draft.user or revision_user, log_action=True, clean=False,
+                    )
+                    page_report["preserved_draft"] = {"original": draft.pk, "latest": restored.pk}
+                published += 1
+                if page_report["action"] == "review":
+                    page_report["action"] = "update"
+            report["settings"] = import_settings(site_targets, resolved_dependencies, artifact["dependencies"])
+            if cutover:
+                for source, page_report in zip(selected, report["pages"]):
+                    path = source["url_path"]
+                    if path not in REUSED_PROJECT_PATHS or path == page_report["target"]:
+                        continue
+                    target = page_targets[source["source_pk"]]
+                    old_path = Redirect.normalise_path(path.removeprefix("/home"))
+                    redirect, _ = Redirect.objects.get_or_create(
+                        old_path=old_path, site=None, defaults={"redirect_page": target},
+                    )
+                    if redirect.redirect_page_id != target.pk:
+                        raise CommandError(f"Existing redirect conflicts with the reused project at {old_path}")
 
-        self.stdout.write(self.style.SUCCESS(f"Published {len(selected)} page overlays."))
+        write_report()
+        self.stdout.write(self.style.SUCCESS(f"Published {published} page overlays."))
         if menu_entries:
             self.stdout.write(self.style.SUCCESS(f"Imported {len(menu_entries)} menus."))
