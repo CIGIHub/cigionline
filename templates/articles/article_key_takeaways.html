@@ -1,0 +1,11 @@
+{% load wagtailcore_tags %}
+{% if page.key_takeaways %}
+  <section class="ds-prose__key-takeaways" aria-labelledby="article-key-takeaways-heading">
+    <h2 id="article-key-takeaways-heading">Key Takeaways</h2>
+    <ul>
+      {% for takeaway in page.key_takeaways %}
+        <li>{% include_block takeaway %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endif %}

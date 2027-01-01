@@ -1,9 +1,9 @@
 ---
+name: new-wagtail-page
 description: 'Scaffold a new Wagtail page type — model, migration, admin panels, and template'
+disable-model-invocation: true
 argument-hint: 'Describe the new page type and its fields'
-agent: 'agent'
 ---
-
 Create a new Wagtail page type for this project following existing conventions.
 
 ## What to build

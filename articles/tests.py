@@ -1,6 +1,7 @@
 import datetime
 
 from django.template.loader import render_to_string
+from django.test import override_settings
 from django.utils import timezone
 from core.models import ContentPageRecommendedContent
 from home.models import HomePage
@@ -60,6 +61,39 @@ class ArticlePageTests(WagtailPageTestCase):
             ArticlePage,
             {},
         )
+
+    @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.dummy.DummyCache'}})
+    def test_key_takeaways_render_before_article_body_when_populated(self):
+        home = HomePage.objects.get()
+        articles = home.add_child(instance=ArticleListPage(title='Articles'))
+        opinion = articles.add_child(instance=ArticleTypePage(title='Opinion'))
+
+        for count in (0, 1, 4):
+            with self.subTest(count=count):
+                takeaways = [f'<p><strong>Takeaway {number}</strong></p>' for number in range(1, count + 1)]
+                article = articles.add_child(instance=ArticlePage(
+                    title=f'Opinion with {count} takeaways',
+                    article_type=opinion,
+                    publishing_date=timezone.now(),
+                    key_takeaways=[('takeaway', takeaway) for takeaway in takeaways],
+                    body=[('paragraph', '<p>Opening article paragraph.</p>')],
+                ))
+
+                response = self.client.get(article.url)
+                self.assertContains(response, '<p>Opening article paragraph.</p>', html=True)
+                if not takeaways:
+                    self.assertNotContains(response, 'ds-prose__key-takeaways')
+                    continue
+
+                items = ''.join(f'<li>{takeaway}</li>' for takeaway in takeaways)
+                self.assertContains(response, f'''
+                    <section class="ds-prose__key-takeaways" aria-labelledby="article-key-takeaways-heading">
+                        <h2 id="article-key-takeaways-heading">Key Takeaways</h2>
+                        <ul>{items}</ul>
+                    </section>
+                ''', html=True, count=1)
+                html = response.content.decode()
+                self.assertLess(html.index('Key Takeaways'), html.index('Opening article paragraph.'))
 
     def test_show_has_disclaimer_for_new_opinions(self):
         article = ArticlePage(

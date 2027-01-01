@@ -1,9 +1,9 @@
 ---
+name: new-registration-field
 description: 'Add a new registration form field type to the event registration system — all 10 required changes'
+disable-model-invocation: true
 argument-hint: 'Describe the new field type and its behaviour'
-agent: 'agent'
 ---
-
 Add a new registration form field type to the event registration system.
 
 ## What to build

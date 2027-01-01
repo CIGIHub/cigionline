@@ -5,6 +5,7 @@
   Params:
     page        — the page (drives the data-driven supporting-materials carousel)
     body        — the page's body StreamField (rendered inside .ds-prose)
+    intro_template — optional template before the prose body
     intro_note  — optional short italic note above the body (e.g. a disclaimer)
     lead_embed  — optional embed rendered ABOVE the prose, at the top of the
                   reading measure (the video single's player — Multimedia
@@ -43,6 +44,7 @@
       {# external_links_new_tab: external citation links open in a new tab (BugHerd #464). #}
       <div class="ds-prose" data-ds-reveal-media>
         {% filter external_links_new_tab %}
+        {% if intro_template %}{% include intro_template %}{% endif %}
         {% if intro_note %}<p class="ds-reading__note"><em>{{ intro_note }}</em></p>{% endif %}
         {% if body_html %}
           {# Pre-rendered body HTML (e.g. the news excerpt, truncated) — no #}

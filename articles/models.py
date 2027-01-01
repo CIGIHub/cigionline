@@ -20,7 +20,7 @@ from wagtail.admin.panels import (
     MultiFieldPanel,
     PageChooserPanel,
 )
-from wagtail.blocks import PageChooserBlock, CharBlock, StructBlock, StreamBlock
+from wagtail.blocks import PageChooserBlock, CharBlock, RichTextBlock, StructBlock, StreamBlock
 from wagtail.fields import RichTextField, StreamField
 from wagtail.models import Orderable, Page
 from wagtail.documents.blocks import DocumentChooserBlock
@@ -216,6 +216,13 @@ class ArticlePage(
         verbose_name='About the Author intro',
         help_text='Optional short intro under the "About the Author(s)" '
                   'heading in the sidebar.',
+    )
+    key_takeaways = StreamField(
+        [('takeaway', RichTextBlock(features=['bold', 'italic', 'link'], label='Takeaway'))],
+        blank=True,
+        use_json_field=True,
+        verbose_name='Key Takeaways',
+        help_text='Add one item per takeaway. These appear above the article body.',
     )
     body = StreamField(
         BasicPageAbstract.body_default_blocks + [
@@ -553,6 +560,7 @@ class ArticlePage(
         MultiFieldPanel(
             [
                 FieldPanel('short_description'),
+                FieldPanel('key_takeaways'),
                 FieldPanel('body'),
                 FieldPanel('footnotes'),
                 FieldPanel('works_cited'),

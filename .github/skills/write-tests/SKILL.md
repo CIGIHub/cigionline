@@ -1,9 +1,9 @@
 ---
+name: write-tests
 description: 'Write Django tests for a Django/Wagtail feature in this project'
+disable-model-invocation: true
 argument-hint: 'Describe the feature or code path to test'
-agent: 'agent'
 ---
-
 Write tests for the following feature or code path in this codebase:
 
 $input
