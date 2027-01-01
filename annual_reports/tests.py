@@ -8,6 +8,7 @@ from core.models import BasicPage
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from geopy.exc import GeopyError
 from streams.blocks import ARSlideContentBlock
 from wagtail.test.utils import WagtailPageTestCase
@@ -57,6 +58,24 @@ class AnnualReportContentTypeTests(SimpleTestCase):
 
         self.assertEqual(choices['report'], 'Report')
         self.assertEqual(choices['submission'], 'Submission')
+
+
+class MapStorySnippetTests(WagtailPageTestCase):
+    def test_listing_shows_location_and_retains_edit_link(self):
+        self.login()
+        story = MapStory(title="Tokyo story", location="Tokyo, Japan")
+        MapStory.objects.bulk_create([story])
+
+        response = self.client.get(reverse("wagtailsnippets_annual_reports_mapstory:list"))
+
+        self.assertContains(response, "Location")
+        self.assertContains(response, "Tokyo story")
+        self.assertContains(response, "Tokyo, Japan")
+        self.assertContains(response, "Updated")
+        self.assertContains(
+            response,
+            reverse("wagtailsnippets_annual_reports_mapstory:edit", args=[story.pk]),
+        )
 
 
 class AnnualReportSlidesAPITests(SimpleTestCase):
@@ -176,6 +195,31 @@ class AnnualReportSlidesAPITests(SimpleTestCase):
 
         self.assertEqual(fund_balances['year_current']['donations'], '1,000')
         self.assertEqual(fund_balances['year_previous']['donations'], '500')
+
+    def test_outputs_and_activities_include_french_title(self):
+        slide = AnnualReportSlidePage(
+            id=4,
+            slide_type="outputs_and_activities",
+            ar_slide_content=[
+                (
+                    "outputs_and_activities",
+                    {
+                        "title": "Popular Outputs",
+                        "title_fr": "Publications populaires",
+                        "outputs": [],
+                    },
+                ),
+                ("outputs_and_activities", {"title": "Earlier Outputs", "outputs": []}),
+            ],
+        )
+
+        section, legacy = slide.get_annual_report_slide_content()["outputs_and_activities"]
+
+        self.assertEqual(section["title"], "Popular Outputs")
+        self.assertEqual(section["title_fr"], "Publications populaires")
+        self.assertEqual(section["slug"], "popular-outputs")
+        self.assertEqual(legacy["title_fr"], "")
+
 
 @override_settings(CACHES={
     'default': {

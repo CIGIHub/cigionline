@@ -54,17 +54,21 @@
         <div class="hero-main col-12 col-md-8">
           <h1>{{self.title}}</h1>
           <div class="hero-subtitle">{{ self.subtitle|richtext }}</div>
-          {% for block in self.hero_link %}
-            {% if block.block_type == 'hero_document' %}
-              <div class="subscribe-text">{{ block.value.hero_link_text }}</div>
-              <a href="{{ block.value.hero_link_document.url }}" class="button-action track-cta" data-cta="tfgbv-hero-download">
-                {% if block.value.hero_link_icon %}<i class="{{ block.value.hero_link_icon_style }} {{ block.value.hero_link_icon }}" aria-hidden="true"></i>{% endif %}
-                Download the Report
-              </a>
-            {% elif block.block_type == 'hero_link' %}
-              <div class="hero-link">{% include_block block %}</div>
-            {% endif %}
-          {% endfor %}
+          {% if self.hero_link %}
+            <div class="hero-buttons">
+              {% for block in self.hero_link %}
+                {% if block.block_type == 'hero_document' and block.value.hero_link_document %}
+                  {% ifchanged %}<p class="subscribe-text">New report: The second instalment of the project is out now.</p>{% endifchanged %}
+                  <a href="{{ block.value.hero_link_document.url }}" class="button-action track-cta" data-cta="tfgbv-hero-download">
+                    {% if block.value.hero_link_icon %}<i class="{{ block.value.hero_link_icon_style }} {{ block.value.hero_link_icon }}" aria-hidden="true"></i>{% endif %}
+                    {{ block.value.hero_link_text|default:"Download the Report" }}
+                  </a>
+                {% elif block.block_type == 'hero_link' %}
+                  <div class="hero-link">{% include_block block %}</div>
+                {% endif %}
+              {% endfor %}
+            </div>
+          {% endif %}
           {% if self.subscribe_page %}
             <div class="subscribe-text">
               {{ self.subscribe_help_text }}
@@ -126,7 +130,7 @@
   {% if self.survey_findings %}
     <section class="ogbv-survey-findings">
       <div class="container">
-        <h2 class="paragraph-heading">SURVEY FINDINGS</h2>
+        <h2 class="paragraph-heading">PHASE I SURVEY FINDINGS</h2>
         <div class="swiper-container">
           <div class="swiper-wrapper">
             {% for block in self.survey_findings %}
@@ -254,7 +258,7 @@
       <div class="container">
         <div class="row justify-content-center">
           <div class="col-12 col-md-10 col-lg-8">
-            <p>More insights and resources are on the way. Subscribe for the latest updates.</p>
+            <p>More insights and resources are on the way for the Supporting Safer Digital Spaces project. Subscribe for the latest updates.</p>
             <form class="cigi-newsletter-subscription-form" title="Newsletter Sign Up" action="{% pageurl self.subscribe_page %}" method="GET">
               <input type="email" name="email" value="" size="60" maxlength="128" placeholder="Your email"
                 class="form-email required" required="required" aria-required="true">

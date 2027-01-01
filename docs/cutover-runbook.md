@@ -48,6 +48,20 @@ heroku git:clone -a cigionline-staging-takt
    not attended. Reversing it drops recorded attendance, so use the database
    backup if rollback must preserve attendance data.
 
+   The December ports preserve production `annual_reports.0074`,
+   `core.0073_alter_basicpage_body_alter_facilityrentalspage_body_and_more`,
+   `core.0074_basicpage_related_file_images`, and `features.0009` byte for
+   byte. Django joins the annual-report histories at `0106` and the core
+   histories at `0135`. The Takt-only `core.0072_merge_production_and_takt`
+   now keeps the Human Analysis model in migration state until production
+   `0073` has run. `0135` removes it from state and `0136` restores the
+   current redesign body definitions. These operations preserve the legacy
+   table and authored JSON and require no separate data conversion or
+   rollback step. The January 1 local production-copy rehearsal applied the
+   full pending redesign plan in about 16 minutes. The Takt copy applied its
+   remaining migrations in about 28 seconds. Use the same release procedure
+   and backup above.
+
 5. **Prepare and approve the Takt content overlay.** Production remains the
    source of truth for all current and operational data. Only the explicitly
    approved, redesign-specific content described below may come from Takt
@@ -196,6 +210,11 @@ or to update staging topics. Review any remaining production topic updates
 separately before cutover.
 
 ### Temporary staging topic repair
+
+Production remains authoritative for the research taxonomy. The separately
+ported `topics_update` command previews by default and requires `--apply`
+to retag or archive pages. Review any proposed topic changes as a separate
+editorial operation. The cutover sequence does not run this command.
 
 `sync_topic_tags` is a temporary staging repair, not part of final cutover. It
 exports content and curated people topic relationships, including empty lists.

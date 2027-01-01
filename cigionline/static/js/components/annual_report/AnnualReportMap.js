@@ -27,14 +27,14 @@ import {
 
 const themeClasses = {
   'AI and Transformative Technology': 'theme-ai',
-  'Data, Economy, Society': 'theme-data',
+  'Data, Economy and Society': 'theme-data',
   'Digitalization, Security and Democracy': 'theme-security',
   'Global Cooperation and Governance': 'theme-cooperation',
 };
 
 const themeNamesFr = {
   'AI and Transformative Technology': 'IA et technologies transformatrices',
-  'Data, Economy, Society': 'Données, économie, société',
+  'Data, Economy and Society': 'Données, économie et société',
   'Digitalization, Security and Democracy': 'Numérisation, sécurité et démocratie',
   'Global Cooperation and Governance': 'Coopération et gouvernance mondiales',
 };
@@ -178,10 +178,13 @@ const oceanNamesFr = {
 const translated = (item, field, lang) =>
   (lang === 'fr' && item[`${field}_fr`]) || item[field] || '';
 
+const normalizeTheme = (theme) =>
+  theme === 'Data, Economy, Society' ? 'Data, Economy and Society' : theme;
+
 const getThemeLabel = (theme, stories, lang) => {
   if (lang !== 'fr') return theme;
   const override = stories.find(
-    (story) => story.research_theme === theme && story.research_theme_fr,
+    (story) => normalizeTheme(story.research_theme) === theme && story.research_theme_fr,
   );
   return override?.research_theme_fr || themeNamesFr[theme] || theme;
 };
@@ -195,13 +198,15 @@ const storyMatches = (story, query, selectedTheme, lang, stories) => {
       translated(story, 'title', lang),
       translated(story, 'location', lang),
       story.country,
-      getThemeLabel(story.research_theme, stories, lang),
+      getThemeLabel(normalizeTheme(story.research_theme), stories, lang),
     ].some((value) => {
       const text = String(value || '').toLowerCase();
       return words.every((word) => text.includes(word));
     });
 
-  return matchesSearch && (!selectedTheme || story.research_theme === selectedTheme);
+  return (
+    matchesSearch && (!selectedTheme || normalizeTheme(story.research_theme) === selectedTheme)
+  );
 };
 
 function AnnualReportMap({ slide, lang }) {
@@ -234,7 +239,7 @@ function AnnualReportMap({ slide, lang }) {
   const themeLabel = (theme) => getThemeLabel(theme, stories, lang);
 
   const researchThemes = [
-    ...new Set(stories.map((story) => story.research_theme).filter(Boolean)),
+    ...new Set(stories.map((story) => normalizeTheme(story.research_theme)).filter(Boolean)),
   ].sort();
 
   useLayoutEffect(() => {
@@ -537,7 +542,11 @@ function AnnualReportMap({ slide, lang }) {
           const element = document.createElement('button');
           element.type = 'button';
           element.setAttribute('aria-label', story.title);
-          element.className = ['map-story-node', themeClasses[story.research_theme] || '']
+          element.className = [
+            'map-story-node',
+            city === 'waterloo' && group.length > 1 ? 'map-story-node-waterloo' : '',
+            themeClasses[normalizeTheme(story.research_theme)] || '',
+          ]
             .filter(Boolean)
             .join(' ');
 
@@ -644,7 +653,7 @@ function AnnualReportMap({ slide, lang }) {
           node.className = [
             'map-city-hub-story',
             'map-story-node',
-            themeClasses[story.research_theme] || '',
+            themeClasses[normalizeTheme(story.research_theme)] || '',
           ]
             .filter(Boolean)
             .join(' ');
@@ -787,27 +796,58 @@ function AnnualReportMap({ slide, lang }) {
         return true;
       };
 
-      const updateStoryPositions = () => {
-        const placedPositions = [];
+      const pendingMarkers = new Set();
+
+      const updateStoryPositions = (retryPending = false) => {
+        // Project stored coordinates onto the same world copy as the visible markers.
+        const referenceLongitude = map.getCenter().lng;
+        const project = (longitude, latitude) =>
+          map.project([
+            longitude + 360 * Math.round((referenceLongitude - longitude) / 360),
+            latitude,
+          ]);
+        const projectCoordinates = ({ longitude, latitude }) => project(longitude, latitude);
+        const projectMarker = ({ lng, lat }) => project(lng, lat);
+        const { clientWidth, clientHeight } = map.getContainer();
+        const layoutMarkers = retryPending
+          ? markers.filter(({ marker, coordinates }) => {
+              if (!pendingMarkers.has(marker)) return false;
+              const { x, y } = projectCoordinates(coordinates);
+              return x >= -25 && x <= clientWidth + 25 && y >= -25 && y <= clientHeight + 25;
+            })
+          : markers;
+
+        if (!layoutMarkers.length) return;
+
+        const placedPositions = retryPending
+          ? markers
+              .filter(({ marker }) => !pendingMarkers.has(marker))
+              .map(({ marker }) => {
+                const { x, y } = projectMarker(marker.getLngLat());
+                return [x, y];
+              })
+          : [];
         const minimumDistance = 12;
 
-        const hubs = cityHubMarkersRef.current
-          .map(({ hub, element, group }) => {
-            const coordinates = group[0].coordinates || countries[group[0].country];
+        const hubs = retryPending
+          ? []
+          : cityHubMarkersRef.current
+              .map(({ hub, element, group }) => {
+                const coordinates = group[0].coordinates || countries[group[0].country];
 
-            if (!coordinates) return null;
+                if (!coordinates) return null;
 
-            const center = map.project([coordinates.longitude, coordinates.latitude]);
+                const center = projectCoordinates(coordinates);
 
-            return {
-              hub,
-              center,
-              radius: parseFloat(element.style.getPropertyValue('--hub-size')) / 2,
-              x: center.x,
-              y: center.y,
-            };
-          })
-          .filter(Boolean);
+                return {
+                  hub,
+                  center,
+                  radius: parseFloat(element.style.getPropertyValue('--hub-size')) / 2,
+                  x: center.x,
+                  y: center.y,
+                };
+              })
+              .filter(Boolean);
 
         // Separate hubs only when their circles are too close.
         for (let i = 0; i < hubs.length; i += 1) {
@@ -839,12 +879,12 @@ function AnnualReportMap({ slide, lang }) {
         });
 
         const hubObstacles = cityHubMarkersRef.current.map(({ hub, element }) => ({
-          center: map.project(hub.getLngLat()),
+          center: projectMarker(hub.getLngLat()),
           radius: parseFloat(element.style.getPropertyValue('--hub-size')) / 2,
         }));
 
-        markers.forEach(({ marker, coordinates, index, story }, markerIndex) => {
-          const center = map.project([coordinates.longitude, coordinates.latitude]);
+        layoutMarkers.forEach(({ marker, coordinates, index, story }, markerIndex) => {
+          const center = projectCoordinates(coordinates);
 
           const nearestOtherLocation = Math.min(
             ...markers
@@ -854,10 +894,7 @@ function AnnualReportMap({ slide, lang }) {
                   !cityHubLocations.has(otherStory.location.split(',')[0].trim().toLowerCase()),
               )
               .map(({ coordinates: otherCoordinates }) => {
-                const otherCenter = map.project([
-                  otherCoordinates.longitude,
-                  otherCoordinates.latitude,
-                ]);
+                const otherCenter = projectCoordinates(otherCoordinates);
 
                 return Math.hypot(center.x - otherCenter.x, center.y - otherCenter.y);
               }),
@@ -866,10 +903,10 @@ function AnnualReportMap({ slide, lang }) {
           const maxDisplacement = Math.min(25, nearestOtherLocation * 0.4);
           const searchRadius = Math.max(12, maxDisplacement);
 
-          const futurePositions = markers
+          const futurePositions = layoutMarkers
             .slice(markerIndex + 1)
             .map(({ coordinates: otherCoordinates }) => {
-              const point = map.project([otherCoordinates.longitude, otherCoordinates.latitude]);
+              const point = projectCoordinates(otherCoordinates);
 
               return [point.x, point.y];
             });
@@ -925,6 +962,11 @@ function AnnualReportMap({ slide, lang }) {
             }
           }
 
+          if (bestScore === Infinity) {
+            pendingMarkers.add(marker);
+          } else {
+            pendingMarkers.delete(marker);
+          }
           placedPositions.push(bestCandidate);
           marker.setLngLat(map.unproject(bestCandidate));
         });
@@ -932,15 +974,16 @@ function AnnualReportMap({ slide, lang }) {
         // Refine placements using the actual positions of all story nodes.
         // Multiple passes allow earlier nodes to adjust around later ones.
         for (let pass = 0; pass < 3; pass += 1) {
-          markers.forEach(({ marker, coordinates, story }) => {
-            const center = map.project([coordinates.longitude, coordinates.latitude]);
+          layoutMarkers.forEach(({ marker, coordinates, story }) => {
+            const center = projectCoordinates(coordinates);
 
-            const current = map.project(marker.getLngLat());
+            const current = projectMarker(marker.getLngLat());
+            const isWrapped = Math.abs(referenceLongitude - coordinates.longitude) > 180;
 
             const otherPositions = markers
               .filter(({ marker: otherMarker }) => otherMarker !== marker)
               .map(({ marker: otherMarker, story: otherStory }) => ({
-                position: map.project(otherMarker.getLngLat()),
+                position: projectMarker(otherMarker.getLngLat()),
                 sameLocation: otherStory.location === story.location,
               }));
 
@@ -948,10 +991,7 @@ function AnnualReportMap({ slide, lang }) {
               ...markers
                 .filter(({ story: otherStory }) => otherStory.location !== story.location)
                 .map(({ coordinates: otherCoordinates }) => {
-                  const otherCenter = map.project([
-                    otherCoordinates.longitude,
-                    otherCoordinates.latitude,
-                  ]);
+                  const otherCenter = projectCoordinates(otherCoordinates);
 
                   return Math.hypot(center.x - otherCenter.x, center.y - otherCenter.y);
                 }),
@@ -990,7 +1030,9 @@ function AnnualReportMap({ slide, lang }) {
                 const nodeOverlap = otherPositions.reduce((total, { position, sameLocation }) => {
                   const distance = Math.hypot(candidate[0] - position.x, candidate[1] - position.y);
 
-                  const overlap = Math.max(0, minimumDistance - distance);
+                  const requiredDistance =
+                    sameLocation && (isWrapped || retryPending) ? 15 : minimumDistance;
+                  const overlap = Math.max(0, requiredDistance - distance);
 
                   return total + overlap * (sameLocation ? 0.2 : 1);
                 }, 0);
@@ -1008,6 +1050,7 @@ function AnnualReportMap({ slide, lang }) {
               }
             }
 
+            if (bestScore !== Infinity) pendingMarkers.delete(marker);
             marker.setLngLat(map.unproject(bestCandidate));
           });
         }
@@ -1022,14 +1065,25 @@ function AnnualReportMap({ slide, lang }) {
         });
       });
 
-      map.once('idle', () => {
-        updateStoryPositions();
+      let positionsInitialized = false;
+      let viewportChanged = false;
+      map.on('moveend', () => {
+        viewportChanged = true;
+      });
+      map.on('idle', () => {
+        if (!positionsInitialized) {
+          updateStoryPositions();
+          positionsInitialized = true;
 
-        requestAnimationFrame(() => {
-          mapContainerRef.current
-            ?.closest('.annual-report-map')
-            ?.classList.remove('map-initializing');
-        });
+          requestAnimationFrame(() => {
+            mapContainerRef.current
+              ?.closest('.annual-report-map')
+              ?.classList.remove('map-initializing');
+          });
+        } else if (viewportChanged && pendingMarkers.size) {
+          updateStoryPositions(true);
+        }
+        viewportChanged = false;
       });
       setMarkersReady(true);
     });
@@ -1295,8 +1349,10 @@ function AnnualReportMap({ slide, lang }) {
 
           <div className="map-card" ref={cardRef}>
             {activeStory.research_theme && (
-              <div className={`map-card-theme ${themeClasses[activeStory.research_theme] || ''}`}>
-                {themeLabel(activeStory.research_theme)}
+              <div
+                className={`map-card-theme ${themeClasses[normalizeTheme(activeStory.research_theme)] || ''}`}
+              >
+                {themeLabel(normalizeTheme(activeStory.research_theme))}
               </div>
             )}
 

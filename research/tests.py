@@ -1,5 +1,8 @@
+import csv
 import importlib
 import tempfile
+from io import StringIO
+from unittest.mock import MagicMock, patch
 
 from core.models import BasicPage, Theme
 from wagtail.models import Collection, Page, Site
@@ -35,6 +38,121 @@ from .models import (
     TopicListPage,
     TopicPage,
 )
+
+
+class TopicsUpdateCommandTests(SimpleTestCase):
+    def run_update(self, source, target, pages, *options, project_title=None):
+        from .management.commands.topics_update import Command
+
+        def find_topic(title):
+            return {'Gender': source, 'Human Rights': target}.get(title)
+
+        def filter_topic(*, title):
+            query = MagicMock()
+            query.first.return_value = find_topic(title)
+            return query
+
+        def filter_project(*, title):
+            query = MagicMock()
+            query.first.return_value = MagicMock(title=title) if title == project_title else None
+            return query
+
+        page_query = MagicMock()
+        page_query.distinct.return_value.order_by.return_value = page_query
+        page_query.exists.return_value = bool(pages)
+        page_query.__iter__.return_value = iter(pages)
+        with (
+            patch.object(Command, 'TOPIC_REPLACEMENTS', {'Gender': 'Human Rights'}),
+            patch.object(Command, 'TOPICS_TO_UNTAG_ARCHIVE_UNPUBLISH', []),
+            patch('research.management.commands.topics_update.TopicPage.objects.filter', side_effect=filter_topic),
+            patch('research.management.commands.topics_update.ProjectPage.objects.filter', side_effect=filter_project),
+            patch('research.management.commands.topics_update.ContentPage.objects.filter', return_value=page_query),
+            patch('research.management.commands.topics_update.Page.objects.filter') as page_filter,
+        ):
+            page_filter.return_value.first.return_value = None
+            output = StringIO()
+            call_command('topics_update', *options, stdout=output)
+            return output.getvalue()
+
+    def test_program_lookup_supports_both_cutover_titles(self):
+        for title in (
+            'Next-Generation Economies',
+            'Next-Generation Economies: Middle Powers in a Changing World',
+        ):
+            with self.subTest(title=title):
+                output = self.run_update(None, None, [], project_title=title)
+                self.assertIn(f'Subtotal for "{title}"', output)
+
+    def test_retags_and_archives_even_if_no_pages_remain(self):
+        for has_page in (True, False):
+            with self.subTest(has_page=has_page):
+                source = MagicMock(archive=TopicPage.ArchiveStatus.UNARCHIVED)
+                target = MagicMock(pk=10)
+                page = MagicMock(title='Page')
+                page.specific_class = ArticlePage
+                page.topics.filter.return_value.exists.return_value = False
+                self.run_update(source, target, [page] if has_page else [], '--apply')
+                self.assertEqual(source.archive, TopicPage.ArchiveStatus.ARCHIVED)
+                source.save.assert_called_once()
+                if has_page:
+                    page.topics.add.assert_called_once_with(target)
+                    page.topics.remove.assert_called_once_with(source)
+                    page.save.assert_called_once()
+
+    def test_dry_run_and_missing_replacement_do_not_archive(self):
+        for dry_run, has_target in ((True, True), (False, False)):
+            with self.subTest(dry_run=dry_run, has_target=has_target):
+                source = MagicMock(archive=TopicPage.ArchiveStatus.UNARCHIVED)
+                target = MagicMock(pk=10) if has_target else None
+                page = MagicMock(title='Page')
+                page.specific_class = ArticlePage
+                page.topics.filter.return_value.exists.return_value = False
+                self.run_update(source, target, [page], *([] if dry_run else ['--apply']))
+                self.assertEqual(source.archive, TopicPage.ArchiveStatus.UNARCHIVED)
+                source.save.assert_not_called()
+                page.topics.add.assert_not_called()
+                page.topics.remove.assert_not_called()
+                page.save.assert_not_called()
+
+    def test_existing_replacement_is_not_added_twice(self):
+        source = MagicMock(archive=TopicPage.ArchiveStatus.UNARCHIVED)
+        target = MagicMock(pk=10)
+        page = MagicMock(title='Page')
+        page.specific_class = ArticlePage
+        page.topics.filter.return_value.exists.return_value = True
+        self.run_update(source, target, [page], '--apply')
+        page.topics.add.assert_not_called()
+        page.topics.remove.assert_called_once_with(source)
+        self.assertEqual(source.archive, TopicPage.ArchiveStatus.ARCHIVED)
+
+    def test_replacement_log_names_topics_in_console_and_csv(self):
+        source = MagicMock(archive=TopicPage.ArchiveStatus.UNARCHIVED)
+        target = MagicMock(pk=10)
+        page = MagicMock(title='Page', full_url='https://example.com/page/')
+        page.specific_class = ArticlePage
+        for dry_run in (False, True):
+            for already_tagged in (False, True):
+                with self.subTest(dry_run=dry_run, already_tagged=already_tagged):
+                    page.topics.filter.return_value.exists.return_value = already_tagged
+                    removal = 'would remove' if dry_run else 'removed'
+                    addition = 'would add' if dry_run else 'added'
+                    action = (
+                        f'{removal} "Gender"; already tagged with "Human Rights"'
+                        if already_tagged else
+                        f'{removal} "Gender"; {addition} "Human Rights"'
+                    )
+                    with tempfile.TemporaryDirectory() as directory:
+                        csv_path = f'{directory}/changes.csv'
+                        options = ['--write-change-log-csv', '--change-log-csv-path', csv_path]
+                        if not dry_run:
+                            options.append('--apply')
+                        output = self.run_update(source, target, [page], *options)
+                        prefix = '[dry-run] ' if dry_run else ''
+                        self.assertIn(f'{prefix}Page (https://example.com/page/): {action}', output)
+                        with open(csv_path, encoding='utf-8-sig', newline='') as csvfile:
+                            rows = list(csv.DictReader(csvfile))
+                        self.assertEqual(rows[0]['action'], action)
+                        self.assertEqual(rows[0]['dry_run'], str(dry_run))
 
 
 class ProjectListPageTests(WagtailPageTestCase):
@@ -251,12 +369,31 @@ class OGBVProjectPageTests(WagtailPageTestCase):
         self.assertContains(response, 'ogbv-page ds-surface ds-surface--light')
         self.assertContains(response, 'Project subtitle')
         self.assertContains(response, 'Read our report')
-        self.assertContains(response, 'Download the Report')
+        self.assertContains(response, 'New report: The second instalment of the project is out now.')
         self.assertContains(response, 'About the project')
         self.assertContains(response, 'Additional report')
         self.assertContains(response, f'href="{self.person.url}" class="person-photo"', count=2)
         self.assertContains(response, 'id="project-search-table"')
         self.assertNotContains(response, 'background-image:url')
+
+    def test_multiple_report_buttons_keep_authored_labels_and_generic_links(self):
+        self.project.hero_link.append(('hero_document', {
+            'hero_link_text': 'Download the French report',
+            'hero_link_document': self.document,
+        }))
+        self.project.hero_link.append(('hero_link', {
+            'hero_link_text': 'Project website',
+            'hero_link_url': 'https://example.org/project/',
+        }))
+        self.project.save()
+
+        response = self.client.get(self.project.url)
+
+        self.assertContains(response, 'New report: The second instalment of the project is out now.', count=1)
+        self.assertContains(response, 'data-cta="tfgbv-hero-download"', count=2)
+        self.assertContains(response, 'Read our report')
+        self.assertContains(response, 'Download the French report')
+        self.assertContains(response, 'href="https://example.org/project/"')
 
     def test_featured_pages_without_images_render(self):
         featured = self.home.add_child(instance=ProjectPage(
@@ -292,7 +429,7 @@ class OGBVProjectPageTests(WagtailPageTestCase):
             }))
             self.project.save()
             response = self.client.get(self.project.url)
-            self.assertContains(response, 'SURVEY FINDINGS')
+            self.assertContains(response, 'PHASE I SURVEY FINDINGS')
             self.assertContains(response, 'Download Canada survey findings')
             self.assertContains(response, 'Previous survey findings')
             self.assertContains(response, 'ds-composable-tabs')
