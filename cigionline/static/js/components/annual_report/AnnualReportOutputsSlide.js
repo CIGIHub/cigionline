@@ -45,7 +45,9 @@ function AnnualReportOutputsSlide({
     () => slide.slide_content.outputs_and_activities || [],
     [slide],
   );
-  const outputTitles = tabs.map((output) => output.title);
+  const outputTitles = tabs.map((output) =>
+    currentLang === 'fr' ? output.title_fr || output.title : output.title,
+  );
 
   const base = React.useMemo(() => {
     const trimmed = pathname.replace(/\/+$/, '');

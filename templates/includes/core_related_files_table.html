@@ -8,25 +8,40 @@
   </thead>
   <tbody>
     {% for file_block in file_blocks %}
-      <tr>
-        <td class="table-wide-lg">
-          <a href="{{file_block.value.url}}">
-            {% with extension=file_block.value.url|file_extension|lower %}
-              {% if extension == '.doc' or extension == '.docx' %}
-                <i class="far fa-file-word"></i>
-              {% elif extension == '.ppt' or extension == '.pptx' %}
-                <i class="far fa-file-powerpoint"></i>
-              {% elif extension == '.zip' %}
-                <i class="far fa-file-zipper"></i>
-              {% else %}
-                <i class="far fa-file-pdf"></i>
-              {% endif %}
-            {% endwith %}
-            {{file_block.value.title}}
-          </a>
-        </td>
-        <td>{{file_block.value.file_size|filesizeformat}}</td>
-      </tr>
+      {% if file_block.value %}
+        <tr>
+          <td class="table-wide-lg">
+            {% if file_block.block_type == 'image' %}
+              <a href="{{ file_block.value.file.url }}">
+                <i class="far fa-file-image" aria-hidden="true"></i>
+                {{ file_block.value.title }}
+              </a>
+            {% else %}
+              <a href="{{ file_block.value.url }}">
+                {% with extension=file_block.value.url|file_extension|lower %}
+                  {% if extension == '.doc' or extension == '.docx' %}
+                    <i class="far fa-file-word"></i>
+                  {% elif extension == '.ppt' or extension == '.pptx' %}
+                    <i class="far fa-file-powerpoint"></i>
+                  {% elif extension == '.zip' %}
+                    <i class="far fa-file-zipper"></i>
+                  {% else %}
+                    <i class="far fa-file-pdf"></i>
+                  {% endif %}
+                {% endwith %}
+                {{ file_block.value.title }}
+              </a>
+            {% endif %}
+          </td>
+          <td>
+            {% if file_block.block_type == 'image' and file_block.value.file_size is None %}
+              &mdash;
+            {% else %}
+              {{ file_block.value.file_size|filesizeformat }}
+            {% endif %}
+          </td>
+        </tr>
+      {% endif %}
     {% endfor %}
   </tbody>
 </table>

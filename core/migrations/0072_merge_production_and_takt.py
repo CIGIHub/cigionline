@@ -8,12 +8,6 @@ class Migration(migrations.Migration):
         ('core', '0072_alter_basicpage_body'),
     ]
 
-    operations = [
-        migrations.SeparateDatabaseAndState(
-            state_operations=[
-                migrations.DeleteModel(
-                    name='HumanAnalysisStandardPage',
-                ),
-            ],
-        ),
-    ]
+    # Keep legacy HAS in state until production 0073 has altered its body.
+    # The state-only removal now runs in 0135 after both lineages.
+    operations = []

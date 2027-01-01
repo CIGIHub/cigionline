@@ -36,7 +36,6 @@ from wagtail.images.blocks import ImageChooserBlock
 from wagtailmedia.models import Media
 from wagtailmedia.widgets import AdminMediaChooser
 from wagtail.contrib.routable_page.models import RoutablePageMixin, route
-from wagtail.snippets.models import register_snippet
 
 
 def _geocode_cache_key(kind, value):
@@ -210,6 +209,9 @@ class AnnualReportSPAPage(RoutablePageMixin, FeatureablePageAbstract, Searchable
         FeatureablePageAbstract.feature_panel,
         ShareablePageAbstract.social_panel,
         SearchablePageAbstract.search_panel,
+    ]
+    settings_panels = Page.settings_panels + [
+        BasicPageAbstract.qr_code_panel,
     ]
 
     search_fields = Page.search_fields + SearchablePageAbstract.search_fields
@@ -780,6 +782,7 @@ class AnnualReportSlidePage(RoutablePageMixin, SlidePageAbstract, Page):
                 title_for_section = block.value.get("title") or ""
                 theme = {
                     "title": title_for_section,
+                    "title_fr": block.value.get("title_fr") or "",
                     "slug": slugify(title_for_section),
                     "pages": [],
                 }
@@ -1181,7 +1184,6 @@ class AnnualReportSlideMapStory(Orderable):
     ]
 
 
-@register_snippet
 class MapStory(ClusterableModel):
     title = models.CharField(max_length=255)
     title_fr = models.CharField(max_length=255, blank=True, verbose_name='Title (French)')
